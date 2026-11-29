@@ -117,6 +117,8 @@ Work:
 - Remove hard-coded local or macOS-only paths from tools and tests (gap 3): default to Playwright's bundled Chromium
   unless `CHROME_PATH` is set, and to `os.tmpdir()` for scratch output.
 - Replace the three-command `/tmp` venv quickstart with one documented command.
+- Done in Agent 2 except `docs/verification/runtime.md`, whose `/tmp` venv paths are left for Agent 4, which moves
+  that file out of `docs/` (editing it in place would force a `CACHE` bump for a file about to move).
 
 Acceptance checks:
 - The documented commands run verbatim in a new shell; the PR shows their output.

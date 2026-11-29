@@ -97,3 +97,35 @@ def test_bad_arguments_exit_2_with_usage_on_stderr(tmp_path):
         assert p.returncode == 2, args
         assert p.stdout == b""
         assert "usage: mavframe-dump [FILE]" in p.stderr.decode(), args
+
+
+def test_documented_sample_command_matches_the_sample_truth():
+    """README quick start: ./build/mavframe-dump docs/sample/sample-flight.tlog"""
+    import json
+    readme = open(os.path.join(ROOT, "README.md")).read()
+    assert "./build/mavframe-dump docs/sample/sample-flight.tlog" in readme
+    sample = os.path.join(ROOT, "docs", "sample", "sample-flight.tlog")
+    truth = json.load(open(os.path.join(ROOT, "tests", "web", "sample-truth.json")))
+    p = run([sample])
+    assert p.returncode == 0, p.stderr
+    lines = p.stdout.decode().splitlines()
+    assert len(lines) == truth["frames"]
+    assert all(re.fullmatch(r"(\w+=\S* ?)+", line) for line in lines)
+    counters = dict(item.split("=") for item in p.stderr.decode().split())
+    assert int(counters["bytes"]) == truth["bytes"]
+    assert int(counters["frames"]) == truth["frames"]
+
+
+def test_unreadable_input_exits_1(tmp_path):
+    f = tmp_path / "locked.tlog"
+    f.write_bytes(b"\xfd")
+    f.chmod(0)
+    try:
+        if os.access(f, os.R_OK):
+            import pytest
+            pytest.skip("running as a user that can read mode-000 files")
+        p = run([str(f)])
+        assert p.returncode == 1
+        assert b"cannot open" in p.stderr
+    finally:
+        f.chmod(0o600)

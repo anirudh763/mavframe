@@ -6,7 +6,7 @@ import {chromium, AXE_SOURCE} from './browser.mjs';
 const base = process.env.MAVFRAME_BASE_URL || 'http://127.0.0.1:3003';
 const out = new URL('../../artifacts/verification/canonical-persistence-20261116/', import.meta.url);
 let browser;
-before(async () => { mkdirSync(out, {recursive:true}); browser = await chromium.launch({executablePath:process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}); });
+before(async () => { mkdirSync(out, {recursive:true}); browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined}); });
 after(async () => browser?.close());
 const waitParsed = (page, name) => page.waitForFunction(name => document.querySelector('#status').textContent === name+' loaded.' && !document.querySelector('#load-sample').disabled, name);
 
