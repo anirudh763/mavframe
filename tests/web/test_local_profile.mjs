@@ -133,8 +133,8 @@ test("profile A saved view stays separate from B and returns only safe settings"
   assert.ok(bounded.names.includes("A CRC review"), "the oldest named view was not silently evicted");
 
   await page.goto(base + "#/app");
-  await page.locator("#account-menu > summary").click();
-  await page.getByRole("button", { name: "Log out" }).click();
+  // The account menu is unlinked from the hosted UI; its Log out code still runs.
+  await page.evaluate(() => document.getElementById("logout-button").click());
   await page.waitForFunction(() => location.hash === "#/");
   assert.equal(await page.locator("#capture-result").isVisible(), false);
 
@@ -147,8 +147,8 @@ test("profile A saved view stays separate from B and returns only safe settings"
   assert.deepEqual(profiles.map((item) => item.email), ["a@example.test", "b@example.test"]);
   assert.equal(await page.evaluate((id) => localStorage.getItem("mavframe_workspace_v1_" + id), profiles[1].id), null);
   await page.locator("#saved-title").waitFor();
-  await page.evaluate(() => { location.hash = "#/"; });
-  await page.getByRole("link", { name: "Log in" }).click();
+  // The landing Log in link is unlinked from the hosted UI; the route still works directly.
+  await page.evaluate(() => { location.hash = "#/login"; });
   await submitAuth(page, "a@example.test", "wrong local profile password");
   assert.match(await page.getByRole("alert").textContent(), /did not match/);
   await submitAuth(page, "a@example.test", passwordA);
@@ -183,14 +183,14 @@ test("guest save prompt can be cancelled back to the live task and later imports
   await waitParsed(page, "sample-flight.tlog");
   await page.goto(base + "#/frames?check=crc");
   await page.waitForSelector("#frame-table tbody tr a");
-  await page.locator("#save-profile-link").click();
+  await page.evaluate(() => document.getElementById("save-profile-link").click()); // unlinked in the hosted UI
   await page.locator("#auth-pending-save").waitFor({ state: "visible" });
   assert.match(await page.locator("#auth-pending-save").textContent(), /capture bytes stay in this tab/);
   await page.getByRole("link", { name: /Return to guest task/ }).click();
   await page.waitForFunction(() => location.hash === "#/frames?check=crc");
   assert.equal(await page.locator("#frame-table").isVisible(), true);
   assert.equal(await page.locator("#frame-table tbody tr").count(), 3);
-  await page.locator("#save-profile-link").click();
+  await page.evaluate(() => document.getElementById("save-profile-link").click()); // unlinked in the hosted UI
   await submitAuth(page, "guest-save@example.test", "guest save profile password");
   await page.waitForFunction(() => location.hash === "#/profile");
   await page.getByRole("button", { name: "Save guest view settings to profile" }).click();
@@ -302,8 +302,8 @@ test("logout in one tab invalidates the same profile session in another tab", as
   const second = await newPage(context, "#/login");
   await submitAuth(second, "tabs@example.test", password);
   await second.waitForFunction(() => location.hash === "#/app");
-  await first.locator("#account-menu > summary").click();
-  await first.getByRole("button", { name: "Log out" }).click();
+  // The account menu is unlinked from the hosted UI; its Log out code still runs.
+  await first.evaluate(() => document.getElementById("logout-button").click());
   await first.waitForFunction(() => location.hash === "#/");
   await second.waitForFunction(() => location.hash === "#/", null, { timeout: 10000 });
   assert.equal(await second.locator("#workspace-shell").isVisible(), false);
@@ -337,8 +337,8 @@ test("logout while the sample fetch is pending prevents late data from appearing
   await page.locator("#auth-submit").waitFor({ state: "visible" });
   await page.locator("[data-demo]").first().click();
   await requested;
-  await page.locator("#account-menu > summary").click();
-  await page.getByRole("button", { name: "Log out" }).click();
+  // The account menu is unlinked from the hosted UI; its Log out code still runs.
+  await page.evaluate(() => document.getElementById("logout-button").click());
   await page.waitForFunction(() => location.hash === "#/");
   release();
   await page.waitForTimeout(250);

@@ -64,10 +64,12 @@ test('Pages Markdown MIME types cache offline; HTML substitutions fail visibly w
       });
     });
     await page.waitForFunction(() => document.querySelector('#offline-status').textContent.startsWith('Offline assets verified'), null, { timeout: 10000 });
-    await page.locator('.support-tools > summary').click();
+    // Offline status lives in Help, not in a banner.
+    await page.evaluate(() => { location.hash = '#/help'; });
     assert.equal(await page.locator('#offline-status').isVisible(), true);
     assert.match(await page.locator('#offline-status').innerText(), /^Offline assets verified/);
     assert.equal(await page.locator('#offline-status').getAttribute('data-state'), 'ready');
+    await page.evaluate(() => { location.hash = '#/capture'; });
     await context.setOffline(true);
     await page.reload(); await waitParsed(page, 'sample-flight.tlog');
     await context.setOffline(false);
@@ -79,7 +81,7 @@ test('Pages Markdown MIME types cache offline; HTML substitutions fail visibly w
       const failedPage = await failedContext.newPage();
       await failedPage.goto(base + '#/capture');
       await failedPage.waitForFunction(() => document.querySelector('#offline-status').dataset.state === 'error', null, { timeout: 10000 });
-      await failedPage.locator('.support-tools > summary').click();
+      await failedPage.evaluate(() => { location.hash = '#/help'; });
       assert.equal(await failedPage.locator('#offline-status').isVisible(), true);
       assert.match(await failedPage.locator('#offline-status').innerText(), /failed.*Reconnect.*reload/);
       assert.equal(await failedPage.evaluate(() => navigator.serviceWorker.controller), null);

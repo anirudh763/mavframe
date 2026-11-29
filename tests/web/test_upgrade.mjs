@@ -79,7 +79,7 @@ test('pending finding export rejects a changed capture and retries with the curr
   });
   await page.locator('#export-finding').click();
   await page.waitForFunction(() => typeof window.releaseFindingDigest === 'function');
-  await page.locator('.product-nav a[data-context="capture"]').click();
+  await page.locator('.canonical-nav a[data-canonical="workbench"]').click();
   const sample = await fs.readFile(new URL('../../docs/sample/sample-flight.tlog', import.meta.url));
   await page.locator('#file').setInputFiles({ name: 'replacement.bin', mimeType: 'application/octet-stream', buffer: sample.subarray(8, 29) });
   await waitParsed(page, 'replacement.bin');

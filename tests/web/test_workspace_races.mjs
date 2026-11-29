@@ -40,7 +40,7 @@ test('old sample response after logout cannot mark a newer parse idle',async()=>
 test('legacy browser logout directly clears hidden canonical capture labels',async()=>{
  const {context,page}=await open();await upload(page,'private-legacy-label.tlog');await parsed(page,'private-legacy-label.tlog');await page.locator('.canonical-nav a[href="/reports"]').click();await page.locator('.canonical-nav a[href="/overview"]').click();
  assert.match(await page.locator('#reports-current').textContent(),/private-legacy-label/);assert.match(await page.locator('#overview-empty').textContent(),/private-legacy-label/);
- await page.evaluate(()=>{location.hash='#/capture';});await page.locator('#account-menu > summary').click();page.once('dialog',dialog=>dialog.accept());await page.locator('#logout-button').click();await page.locator('#screen-landing').waitFor();
+ await page.evaluate(()=>{location.hash='#/capture';});page.once('dialog',dialog=>dialog.accept());await page.evaluate(()=>setTimeout(()=>document.getElementById('logout-button').click()));await page.locator('#screen-landing').waitFor();
  assert.equal(await page.locator('#reports-current').textContent(),'Load a capture in Workbench to export a report.');assert.equal(await page.locator('#overview-empty').textContent(),'No capture loaded.');assert.deepEqual(page.errors,[]);await context.close();
 });
 
