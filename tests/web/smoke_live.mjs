@@ -58,3 +58,13 @@ test("headers: Wasm MIME type, nosniff and Referrer-Policy", async () => {
   assert.equal(page.headers.get("x-content-type-options"), "nosniff");
   assert.equal(page.headers.get("referrer-policy"), "no-referrer");
 });
+
+test("the offline service worker installs: every cached file has the content type sw.js expects", async () => {
+  const context = await browser.newContext({ serviceWorkers: "allow" });
+  const page = await context.newPage();
+  await page.goto(BASE + "/workbench", { waitUntil: "load" });
+  await page.waitForFunction(() => /^(ready|error)$/.test(document.querySelector("#offline-status")?.dataset.state || ""), null, { timeout: 30000 });
+  assert.equal(await page.locator("#offline-status").getAttribute("data-state"), "ready",
+    await page.locator("#offline-status").textContent());
+  await context.close();
+});
