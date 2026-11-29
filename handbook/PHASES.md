@@ -65,7 +65,7 @@ Web tests that no gate runs, run one at a time:
 9. **Root `ARCHITECTURE.md` mixed hosted and local-server modes.** Fixed in Phase 0: moved to
    [handbook/ARCHITECTURE.md](ARCHITECTURE.md) with the data flow and trust boundary.
 
-No broken relative links were found in the 30 tracked Markdown and HTML files.
+No broken relative links were found in the 30 tracked Markdown and HTML files on `main`.
 
 ## Rules for every phase
 
@@ -78,8 +78,12 @@ No broken relative links were found in the 30 tracked Markdown and HTML files.
 - For each failing test, decide whether the test or the product is wrong and say which, with evidence. Never loosen an
   assertion to pass.
 - Two independent critics and green CI on the exact head SHA before a merge.
+- Merging, creating issues, linking hosting and changing repository settings are out of scope for agents
+  ([AGENTS.md](../AGENTS.md)). For the 2026-11-29 task the owner authorized: creating issues; squash-merging the
+  Phase 0, 1, 2 and 4 pull requests once CI is green; linking Vercel; and setting the repository homepage. Phase 3
+  stays a draft for the owner. That authorization ends with that task.
 
-## Phase 1: Agent 1, System Engineer (`feat/sys-measure-and-real-capture`, merge when green)
+## Phase 1: Agent 1, System Engineer (`feat/sys-measure-and-real-capture`)
 
 Work:
 - `tools/measure.sh` (or similar) runs `bench/bench.c` (`mavframe-bench`) and `tests/report.py` and writes one dated file
@@ -98,7 +102,7 @@ Acceptance checks:
 - `handbook/bench/` holds a CI-produced file whose header names the runner CPU, cores, OS, compilers, SHA and date.
 - Sanitizer and fuzz jobs stay green; frozen paths unchanged (or a failing test proves a defect, per AD-3).
 
-## Phase 2: Agent 2, Back-end / CLI Engineer (`feat/api-cli-ergonomics`, merge when green)
+## Phase 2: Agent 2, Back-end / CLI Engineer (`feat/api-cli-ergonomics`)
 
 Work:
 - From a fresh shell, `cmake -S . -B build && cmake --build build` then one documented `mavframe-dump` command on the
@@ -143,7 +147,7 @@ Acceptance checks:
 - After Agent 4 merges, the branch is rebased on `main`, `CACHE` bumped again, gates rerun, and the preview URL
   reported from that push.
 
-## Phase 4: Agent 4, DevOps and Docs (`chore/ci-vercel-readme`, merge when green)
+## Phase 4: Agent 4, DevOps and Docs (`chore/ci-vercel-readme`)
 
 Work:
 - All CI jobs green.

@@ -67,6 +67,7 @@ split across four roles, each on its own branch and pull request:
 
 - One phase at a time, in the order in `handbook/PHASES.md`. Each phase has a GitHub issue; its pull request references
   the issue and uses conventional commit prefixes (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
-- Every rule above still applies. Merging, issue creation and repository settings stay out of scope unless the owner
-  authorizes them for a specific task; that authorization does not carry over to later tasks.
+- Every rule above still applies, including "Out of scope for agents in this repo". This section grants no permission.
+  Under the precedence line at the top, an owner request can authorize a specific merge or settings change for one
+  task; record it in that phase's pull request. It does not carry over.
 - A role that needs a change in another role's area records it in `handbook/PHASES.md` or the issue rather than making it.
