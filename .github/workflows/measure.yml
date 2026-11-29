@@ -14,6 +14,8 @@ on:
       - include/**
       - tests/report.py
       - tests/harness.py
+      - tests/test_real_capture.py
+      - tools/fetch_real_capture.py
       - .github/workflows/measure.yml
 
 permissions:

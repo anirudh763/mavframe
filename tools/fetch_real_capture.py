@@ -15,7 +15,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fetch_mavlink_xml import tls_context  # noqa: E402
 
-URL = "https://raw.githubusercontent.com/dronekit/dronekit-la-testdata/master/flight.tlog"
+URL = "https://raw.githubusercontent.com/dronekit/dronekit-la-testdata/c7b97dec13ba6d01deda1db53bacf7454ad8ea5f/flight.tlog"
 SHA256 = "16c79fedb900a61e9f67bca6133dd49a40a66f6b431e75138c8d9023c9a31523"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "build", "real-capture", "flight.tlog")
