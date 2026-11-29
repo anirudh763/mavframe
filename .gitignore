@@ -21,3 +21,7 @@ node_modules/
 
 # Local QA output stays on this machine; curated acceptance reports are added explicitly.
 /artifacts/verification/canonical-persistence-20261116/
+
+# Vercel project link (local only; never commit).
+.vercel
+.venv*/

@@ -1,0 +1,4 @@
+# Vercel serves the committed docs/ directory (vercel.json outputDirectory); nothing else is uploaded.
+/*
+!/docs
+!/vercel.json

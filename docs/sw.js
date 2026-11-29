@@ -1,6 +1,6 @@
-const CACHE = 'mavframe-workbench-2026-11-16-32';
+const CACHE = 'mavframe-workbench-2026-11-29-33';
 const ASSETS = [
-  './', 'index.html', 'trust.html', 'CLOUD_SYNC.md', 'SUPABASE_SYNC_SETUP.sql', 'dialect-coverage.json', 'manifest.webmanifest', 'favicon.svg', 'og-card.png',
+  './', 'index.html', 'trust.html', 'dialect-coverage.json', 'manifest.webmanifest', 'favicon.svg', 'og-card.png',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-512-maskable.png', 'icons/apple-touch-icon.png',
   'mavframe.wasm', 'css/ui.css', 'css/inspector.css', 'css/workspace-ui.css',
   'css/atkinson-hyperlegible-latin-400-normal.woff2', 'css/atkinson-hyperlegible-latin-700-normal.woff2',
