@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { chromium, DOCS, startServer, openPage, waitParsed, axeViolations, cspViolations } from './browser.mjs';
 
@@ -54,7 +55,7 @@ test('selected frame can produce a bounded printable Link Health report without 
   assert.match(report, /Unsupported/); assert.match(report, /Timestamp reversals/); assert.match(report, /Sender IDs/);
   assert.match(report, /CRC is not authentication/);
   assert.equal(await page.locator('#print-report-page input, #print-report-page code[data-payload]').count(), 0);
-  const out = process.env.MAVFRAME_UPGRADE_EVIDENCE || '/tmp/mavframe-upgrade-browser';
+  const out = process.env.MAVFRAME_UPGRADE_EVIDENCE || path.join(os.tmpdir(), 'mavframe-upgrade-browser');
   await fs.mkdir(out, { recursive: true });
   await page.emulateMedia({ media: 'print' });
   await page.locator('#print-report-page').screenshot({ path: path.join(out, 'mavframe-print-report.png') });
@@ -169,7 +170,7 @@ test('Web Serial API test double feeds actual C/Wasm across chunks and releases 
 });
 
 test('expanded capture tools reflow and pass axe at 320, 768 and 1440 in both themes', async () => {
-  const out = process.env.MAVFRAME_UPGRADE_EVIDENCE || '/tmp/mavframe-upgrade-browser';
+  const out = process.env.MAVFRAME_UPGRADE_EVIDENCE || path.join(os.tmpdir(), 'mavframe-upgrade-browser');
   await fs.mkdir(out, { recursive: true });
   for (const width of [320, 768, 1440]) {
     const page = await open({ viewport: { width, height: 1000 } });

@@ -81,18 +81,19 @@ can keep using hash URLs; `/system` reports unavailable services where those end
 are absent. See the [runtime verification summary](docs/verification/runtime.md)
 for the focused server checks and portable setup. The native CLI quickstart is preserved below.
 
-## Three-command browser quickstart
+## Browser quick start
 
-Prerequisites: Python 3.11+ with venv/pip and a modern browser. From this repository:
+Prerequisites: Python 3.8+ and a modern browser. From this repository, one command:
 
 ```sh
-python3 -m venv /tmp/mavframe-web
-/tmp/mavframe-web/bin/python -m pip install -r requirements-web.txt
-/tmp/mavframe-web/bin/python tools/http_server.py --root docs --app mavframe --port 3003
+python3 -m http.server --directory docs --bind 127.0.0.1 3003
 ```
 
-Open [Mavframe](http://127.0.0.1:3003/). Stop the foreground server with Ctrl+C.
-Verification used a separate temporary venv and port 3013 to preserve the five-app run.
+Open [Mavframe](http://127.0.0.1:3003/), choose **Open capture**, then **Load sample**. Stop the server
+with Ctrl+C. A plain static server cannot rewrite paths, so reloading `/workbench` or
+another product path returns 404 (go back to `/`), and Settings reports the server
+checks it cannot reach. Optional server features use `tools/http_server.py`; see the
+[runtime verification summary](docs/verification/runtime.md).
 
 ## Quick start
 
@@ -104,6 +105,7 @@ ctest --test-dir build --output-on-failure        # C unit tests
 pip install -r requirements-dev.txt               # pymavlink + pytest, tests only
 python3 -m pytest tests -v                        # differential tests against pymavlink
 
+./build/mavframe-dump docs/sample/sample-flight.tlog   # the bundled sample: 1,497 frames
 python3 bench/gen_stream.py clean 3 sample.bin    # three random valid frames
 ./build/mavframe-dump sample.bin                  # or: ./build/mavframe-dump < sample.bin
 ```

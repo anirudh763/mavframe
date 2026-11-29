@@ -5,7 +5,7 @@ import {chromium} from './browser.mjs';
 const base=process.env.MAVFRAME_BASE_URL || 'http://127.0.0.1:3003';
 const sample=readFileSync(new URL('../../docs/sample/scenario-heartbeat.tlog',import.meta.url));
 let browser;
-before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});});
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});});
 after(async()=>browser?.close());
 async function open(){const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:1000}});const page=await context.newPage();page.errors=[];page.on('pageerror',error=>page.errors.push(String(error)));await page.goto(base+'/workbench');await page.waitForFunction(()=>!document.querySelector('#load-sample').disabled);await page.waitForFunction(()=>!!WorkspaceStore.state.session);return {context,page};}
 const upload=(page,name)=>page.locator('#file').setInputFiles({name,mimeType:'application/octet-stream',buffer:sample});
