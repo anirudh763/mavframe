@@ -17,7 +17,7 @@ one suite at a time.
 | Browser gate | `node --test --test-concurrency=1 tests/web/test_finding.mjs test_routes.mjs test_ui.mjs test_upgrade.mjs` | 62 passed, 1 skipped (screenshots) |
 | PWA MIME (CI only) | `node --test tests/web/test_pwa_mime.mjs` | 2/2 |
 | ASan + UBSan | `cmake … -DMAVFRAME_SANITIZE=ON`, ctest, pytest with the sanitized dump | ctest 3/3, pytest 21 passed |
-| ASan Wasm comparison | `MAVFRAME_DUMP=… MAVFRAME_GLUE_DUMP=… node --test tests/web/test_wasm.mjs` | 5 passed, then the sanitized `glue_dump` blocked on input under macOS; stopped after 11 min. Green in CI on Linux. |
+| ASan Wasm comparison | `MAVFRAME_DUMP=… MAVFRAME_GLUE_DUMP=… node --test tests/web/test_wasm.mjs` | 5 passed, then the run hung (a sanitized `glue_dump` sat idle at 0% CPU); cause not diagnosed; stopped after 11 min. Green in CI on Linux. |
 | Install consumer | `CC=clang sh tests/install/check_install.sh` | passed |
 | Generated files | `gen_crc_extra.py`, `gen_web_defs.py`, `gen_sample_tlog.py` diffs | no differences |
 | Wasm reproducibility | `sh tools/build_wasm.sh` (ziglang 0.17.1) then `cmp` | identical to `docs/mavframe.wasm` |
@@ -65,6 +65,9 @@ Web tests that no gate runs, run one at a time:
 9. **Root `ARCHITECTURE.md` mixed hosted and local-server modes.** Fixed in Phase 0: moved to
    [handbook/ARCHITECTURE.md](ARCHITECTURE.md) with the data flow and trust boundary.
 
+10. **Tests outside CI.** 12 web test files (table above) run in neither CI nor an AGENTS.md gate, including
+    `test_auxiliary_privacy.mjs`, which PRD R5 cites. → Agent 4 adds them to CI or says why not.
+
 No broken relative links were found in the 30 tracked Markdown and HTML files on `main`.
 
 ## Rules for every phase
@@ -80,7 +83,8 @@ No broken relative links were found in the 30 tracked Markdown and HTML files on
 - Two independent critics and green CI on the exact head SHA before a merge.
 - Merging, creating issues, linking hosting and changing repository settings are out of scope for agents
   ([AGENTS.md](../AGENTS.md)). For the 2026-11-29 task the owner authorized: creating issues; squash-merging the
-  Phase 0, 1, 2 and 4 pull requests once CI is green; linking Vercel; and setting the repository homepage. Phase 3
+  Phase 0, 1, 2 and 4 pull requests once CI is green; and setting the repository homepage. Linking the Vercel project
+  and connecting GitHub `main` is a task instruction for Agent 4. Phase 3
   stays a draft for the owner. That authorization ends with that task.
 
 ## Phase 1: Agent 1, System Engineer (`feat/sys-measure-and-real-capture`)
@@ -141,7 +145,9 @@ Work:
 - Update tests that assert the old navigation, including `test_pages_scenarios.mjs`; list every changed assertion.
 
 Acceptance checks:
-- Crawl test passes on the branch and fails on `main`.
+- Crawl test passes on the branch and fails on `main`. It records network requests and fails on any request to
+  `/api/*`, `/healthz`, `/readyz`, `/metrics` or a sync provider, and on any 404 (AD-5). Settings, if it stays in the
+  navigation, shows usable content without those requests.
 - Keyboard, focus, axe (light and dark) and 320/768/1440 px checks pass; before and after screenshots at 390 and 1440 px.
 - `CACHE` bumped; frozen paths unchanged.
 - After Agent 4 merges, the branch is rebased on `main`, `CACHE` bumped again, gates rerun, and the preview URL
@@ -174,3 +180,6 @@ Acceptance checks:
 - README word count and command run literally from a fresh shell.
 - The live smoke test passes; the repository homepage is the Vercel URL.
 - Until the owner merges Agent 3, live `main` still has the Agent 3 items; the final report says so.
+- Hazard: Vercel serves at the root, so production shows the canonical workspace mode (`app.js:135-138`), never
+  publicly hosted before, with the pre-Agent-3 UI. Before merging, record what the app requests on boot and on
+  Settings at the root; the smoke test covers boot, the synthetic demo and the four routes, and says what it does not.

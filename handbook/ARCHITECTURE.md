@@ -14,7 +14,7 @@ framing or CRC.
 
 ```mermaid
 flowchart LR
-  subgraph Browser["User's browser: nothing below crosses this line on the public site"]
+  subgraph Browser["User's browser: capture bytes, findings and reports stay inside this box"]
     direction LR
     BYTES["Capture bytes<br/>(local file, sample, or serial port)"] --> PARSER["C99 parser<br/>src/mavframe.c compiled to<br/>docs/mavframe.wasm"]
     PARSER --> EVENTS["Frame events<br/>offset, msgid, seq, CRC result, flags"]

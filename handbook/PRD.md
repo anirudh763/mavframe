@@ -46,7 +46,7 @@ they resynchronise after corruption, which changes what counts as "found".
 | R3 | No heap allocation in `src/`; sanitizer and fuzz runs stay clean. | CI `sanitizers` and `fuzz` jobs |
 | R4 | A first-time visitor can open a capture or run the synthetic demo and reach a finding without an account. | `tests/web/test_routes.mjs`, `test_ui.mjs` (Agent 3 adds a crawl test) |
 | R5 | Nothing the user opens is uploaded on the public site; the service worker never caches captures. | `docs/sw.js` allowlist; `test_auxiliary_privacy.mjs` |
-| R6 | Interface meets WCAG 2.1 AA-relevant automated checks (axe, keyboard, focus) at 320, 768 and 1440 px, light and dark. | browser gate in [AGENTS.md](../AGENTS.md) |
+| R6 | Interface passes automated WCAG checks (axe in light and dark, keyboard, focus, 44 px targets) at 320, 768 and 1440 px. | browser gate today: axe light/dark (`test_ui.mjs`), targets at 320 and 1440 (`test_routes.mjs`); 768 px added by Agent 3 |
 | R7 | Every README and UI number comes from a committed measurement file or test output. | Agent 1 adds `handbook/bench/` |
 | R8 | One command builds and runs `mavframe-dump` on the bundled sample from a fresh shell. | Agent 2 |
 
