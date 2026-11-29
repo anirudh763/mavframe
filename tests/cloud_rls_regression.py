@@ -12,7 +12,7 @@ import uuid
 
 import pytest
 
-SCHEMA = Path(__file__).parents[1] / "docs" / "SUPABASE_SYNC_SETUP.sql"
+SCHEMA = Path(__file__).parents[1] / "proposals" / "SUPABASE_SYNC_SETUP.sql"
 A = "00000000-0000-0000-0000-00000000000a"
 B = "00000000-0000-0000-0000-00000000000b"
 

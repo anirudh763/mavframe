@@ -1,100 +1,72 @@
-# Interview brief: mavframe
+# Interview brief: Mavframe
+
+Rewritten 2026-11-29 against `main`. Every `file:line` below was checked by script when this was written; line
+numbers drift, so re-check before quoting one. Measured numbers come from
+[bench/2026-11-29-linux-9b7f155.md](bench/2026-11-29-linux-9b7f155.md).
 
 ## What it does, in three sentences
 
-mavframe takes a stream of bytes from a drone telemetry link and finds the
-MAVLink v2 frames in it: it checks the start byte, the header, and the 16-bit
-CRC (which includes a per-message constant called CRC_EXTRA), and hands back
-the message id, sender ids, sequence number and payload bytes. It uses one
-fixed 280-byte buffer and no malloc, and when a frame turns out to be bad it
-re-examines the bytes it already holds, so a good frame that begins inside a
-bad one is still found. It was checked against pymavlink on 20,000 generated
-frames, fuzzed with libFuzzer, benchmarked, and compiled for a Cortex-M3.
+Mavframe reads raw bytes and finds MAVLink v1 and v2 frames in them, checking each frame's CRC. It counts every
+candidate it rejects and why, so a user can see how much of a capture was damaged and where. The same C99 parser
+runs as a command-line tool and, compiled to WebAssembly, inside a browser page that never uploads the capture.
 
 ## How the data flows, file by file
 
-1. `tools/gen_crc_extra.py` reads pymavlink's `common` dialect and writes
-   `src/mavframe_crc_extra_common.h`: a sorted array of `(msgid << 8) | crc_extra`.
-2. `include/mavframe.h` defines the parser struct (`buf`, `head`, `tail`,
-   `consume`, `need`, `stats`), the status enum, and inline accessors that read
-   fields straight out of `buf + head`.
-3. `src/mavframe.c`:
-   - `mavframe_feed()` copies input bytes to `buf[tail]`. It copies only as
-     many as the current candidate needs (`need`): 10 for the header, then the
-     full frame length. With an empty buffer it lets in nothing but 0xFD.
-   - `step()` looks at `buf[head..tail)` and returns one event. In order: not
-     0xFD -> drop; fewer than 10 bytes -> need more; unknown incompat flag ->
-     fail; msgid not in table (`mavframe_crc_extra`, binary search) -> fail;
-     not all bytes there -> need more; CRC (`mavframe_crc16`) wrong -> fail;
-     else frame.
-   - `fail()` sets `consume` to the distance to the next 0xFD in the buffer.
-     Nothing is moved yet. The next `step()` call advances `head` by `consume`
-     and examines what is left. That is the resync.
-   - `consume` is applied lazily so that after a FRAME event the accessors
-     still point at the frame until the next call.
-   - `mavframe_feed_byte()` is `mavframe_feed()` with one byte;
-     `mavframe_poll()` is `step()`; `mavframe_flush()` fails an unfinished
-     candidate at end of stream.
-4. `tools/mavframe-dump.c` reads stdin in 64 kB chunks, calls `mavframe_feed`,
-   prints one line per frame and the counters to stderr.
-5. `tests/test_mavframe.c` builds frames by hand and checks events.
-   `tests/harness.py` generates streams with pymavlink, runs both parsers and
-   classifies differences; `tests/test_differential.py` asserts on that;
-   `tests/report.py` prints the README numbers.
-6. `fuzz/fuzz_parse.c` runs the parser twice (byte-wise and chunked) on fuzzer
-   input and checks invariants. `bench/bench.c` times parsing of a file.
+1. **Parser state** lives in the caller's struct: `include/mavframe.h:88` declares `mavframe_parser`, a fixed buffer
+   sized for the largest frame (`include/mavframe.h:65`, `MAVFRAME_MAX_FRAME`) plus head and tail indexes. One
+   instance is 312 bytes on x86-64. There is no `malloc` anywhere in `src/`.
+2. **Bytes go in** through `mavframe_feed_byte` (`src/mavframe.c:222`) or the chunked `mavframe_feed`
+   (`src/mavframe.c:189`). Each call returns at most one event; `mavframe_poll` (`src/mavframe.c:184`) drains the
+   rest.
+3. **One decision per step.** `step` (`src/mavframe.c:129`) skips to a start byte (`0xFD` for v2, `0xFE` for v1),
+   waits for the header, rejects unsupported v2 flags (`src/mavframe.c:154`) and unknown message IDs
+   (`src/mavframe.c:159`), waits for the full frame, then checks the CRC including the per-message CRC_EXTRA byte
+   (`src/mavframe.c:163`).
+4. **Recovery.** `fail` (`src/mavframe.c:91`) releases only the bad start byte and whatever lies before the next
+   start byte, and counts it in `dropped_bytes`. Everything after stays buffered and is examined again, so a valid
+   frame that starts inside a damaged one is still found.
+5. **CRC_EXTRA table** is generated from the pinned MAVLink XML by `tools/gen_crc_extra.py` into
+   `src/mavframe_crc_extra_common.h`; CI regenerates it and fails on any difference.
+6. **Command line.** `tools/mavframe-dump.c:26` prints one `key=value` line per frame; `tools/mavframe-dump.c:114`
+   prints the counters to stderr. It returns 1 when input cannot be opened (`tools/mavframe-dump.c:84`) and 2 for bad
+   arguments (`tools/mavframe-dump.c:76`).
+7. **Browser.** `web/wasm/mavframe_wasm.c:95` (`mfw_feed`) feeds bytes to the same parser and writes events to a
+   shared buffer. `tools/build_wasm.sh` builds `docs/mavframe.wasm` with a pinned zig; CI rebuilds it and compares
+   the bytes. JavaScript in `docs/js/` only attaches timestamps, sequence diagnostics and field names.
+
+## How it is tested
+
+- `tests/test_mavframe.c`: 1,022 C checks, including `test_bytes_after_rescanned_frame`
+  (`tests/test_mavframe.c:430`), the regression test for the one parser bug fuzzing found.
+- `tests/harness.py:87` builds corrupted streams (bit flips, cuts, holes, garbage); `tests/harness.py:184` explains
+  every difference between Mavframe and pymavlink, and `tests/test_differential.py:55` fails on any unexplained one.
+- `tests/test_real_capture.py:62` compares against pymavlink's own `.tlog` reader on a real public ArduPilot
+  capture: 163,851 frames, identical and in order. `tests/test_real_capture.py:75` shows every skipped byte is a
+  `.tlog` timestamp or the cut-off last record.
+- `fuzz/fuzz_parse.c:70` and `fuzz/fuzz_wasm_glue.c:74` run under libFuzzer in CI, with ASan and UBSan.
 
 ## Three hard questions, with honest answers
 
-**1. "Your table says pymavlink only recovered 6,905 of 10,542 frames. Are you
-claiming your parser is better than the reference implementation?"**
+**Why not just use pymavlink?** pymavlink is the reference and is used in every test. But it is Python, it allocates,
+and it resynchronises differently after damage; on the corrupted test streams it accepts about two thirds of the
+frames Mavframe recovers (see the `report.py` section of the bench file). Mavframe is meant to run on a
+microcontroller and in a browser with the same behaviour in both.
 
-No. On clean input they agree on all 5,000 frames. The gap comes from one
-policy difference on damaged input: when a candidate frame fails, pymavlink
-skips the whole length that the (possibly corrupted) header announced, and
-mavframe skips only to the next 0xFD. My test streams damage 30% of frames and
-add garbage, which is far worse than a normal link, so the gap is exaggerated
-on purpose to exercise resync. pymavlink also does much more: v1, field
-decoding, signature verification. And my approach has costs: 280 bytes of RAM
-per parser and a worst case that is about 19 times slower (14.4 vs 272.4 MB/s).
+**Is the browser really the same code?** Yes. `tools/build_wasm.sh` compiles `src/mavframe.c` itself, a test checks
+there is no second copy, and CI rebuilds the Wasm and compares it byte for byte with the committed file.
 
-**2. "What did the fuzzer find, and why did your own tests miss it?"**
+**What would you not claim?** That it has run on a microcontroller (only compiled and sized); that MAVLink 2
+signatures are verified (they are carried, not checked); that real radio damage looks like the synthetic model; or
+that a correct CRC means correct telemetry.
 
-After reporting a valid frame that was found during a rescan, the parser
-assumed the next buffered byte was 0xFD. The CRC does not cover the start
-byte, so a byte sequence with a wrong start byte but a matching CRC was
-reported as a frame. My unit tests always put a real frame or nothing after a
-hidden frame, and random damage in the differential test almost never
-produces bytes with a matching CRC behind a wrong start byte. The fuzz target caught it because it asserts that
-every reported frame starts with 0xFD, and coverage feedback found a CRC match.
-The fix is a two-line check in `step()`, with a regression test that fails
-without it. The lesson I took: I had an invariant in my head ("buf[head] is
-always 0xFD") that the code did not enforce everywhere.
+## A known rough edge
 
-**3. "A signed frame arrives with a damaged signature. What happens?"**
-
-The frame is accepted, because the CRC covers header and payload only and I do
-not verify the signature (that needs SHA-256 and a shared key). If the
-signature was cut short, the parser takes the next bytes of the stream as the
-rest of the signature and can swallow the start of the following frame. I
-measured this: 21 of 10,542 intact frames lost in the corrupted streams, all
-explained by this case. So this parser must not be used as an authentication
-check; it is stated in the README limitations.
-
-Other things worth knowing cold: the CRC is CRC-16/MCRF4XX (init 0xFFFF,
-reflected polynomial 0x8408, no final XOR), check value 0x6F91 for
-"123456789"; CRC_EXTRA exists so that two sides with different message
-definitions fail the CRC instead of misreading fields; the largest frame is
-10 + 255 + 2 + 13 = 280 bytes.
+The header comment in `src/mavframe.c:11` says an unknown message ID is reported "after announced frame". The code
+(`src/mavframe.c:159`) rejects it as soon as the header is read and resumes at the next start byte, which is what
+the tests expect. The comment is out of date. `src/` is frozen unless a failing test proves a defect, so it is left
+for a parser change that has one.
 
 ## One small change to make yourself
 
-Add a counter `flushed` to `mavframe_stats` that counts how many unfinished
-candidates `mavframe_flush()` gave up on. You will need to touch the struct in
-`include/mavframe.h`, the `fail()` function in `src/mavframe.c` (it already
-receives `MAVFRAME_DROPPED` from two different callers, so decide how to tell
-them apart), the summary line in `tools/mavframe-dump.c`, and the counter
-parsing in `tests/harness.py` plus the exact-dictionary assertion in
-`test_clean_stream_sequences_identical`. Then add a C test next to
-`test_flush_releases_hidden_frame`. It is about 15 lines and makes you read
-the lazy-consume logic.
+Add a counter for v1 frames to `mavframe_stats` and print it in `tools/mavframe-dump.c:114`. It touches the public
+struct, the dump tool, a C test and the Wasm glue, so it shows how a change travels through every host.

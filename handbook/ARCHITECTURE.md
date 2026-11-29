@@ -2,7 +2,7 @@
 
 Status: describes `e31bca6` (2026-11-17). Moved here from the repository root on 2026-11-29. Decisions are written as
 invariants (Binds / Prevents / Rule) so that the four roles in [PHASES.md](PHASES.md) cannot build incompatible
-pieces; history and reasons live in [DECISIONS.md](../DECISIONS.md).
+pieces; history and reasons live in [DECISIONS.md](DECISIONS.md).
 
 ## Paradigm
 
@@ -182,4 +182,4 @@ checks. Frontend evidence is in `artifacts/verification/post-restart/`.
 
 ## Implemented private server mode
 
-Four product routes (`/overview`, `/workbench`, `/reports`, `/settings`) expose actual workflows and stored evidence. Optional server persistence uses SQLite WAL on a private UID10001 volume, opaque durable Beaker sessions and Argon2 accounts. Origin/CSRF/owner checks, quotas and idempotent saves are enforced by the server. No reconnect upload, private signing-key storage or private API caching occurs. Snapshots stay on the same local volume; they are not an independent device backup. See [server workspaces](../SERVER_WORKSPACES.md) for contracts, launch, limits and recovery. AWS diagrams elsewhere remain proposals.
+Four product routes (`/overview`, `/workbench`, `/reports`, `/settings`) expose actual workflows and stored evidence. Optional server persistence uses SQLite WAL on a private UID10001 volume, opaque durable Beaker sessions and Argon2 accounts. Origin/CSRF/owner checks, quotas and idempotent saves are enforced by the server. No reconnect upload, private signing-key storage or private API caching occurs. Snapshots stay on the same local volume; they are not an independent device backup. See [server workspaces](../proposals/SERVER_WORKSPACES.md) for contracts, launch, limits and recovery. AWS diagrams elsewhere remain proposals.

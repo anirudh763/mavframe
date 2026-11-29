@@ -7,8 +7,8 @@ The repository's `tools/http_server.py` serves the built public files and the pr
 Use a POSIX environment with Python 3.13 and pip. From the repository root:
 
 ```sh
-python3.13 -m venv /tmp/mavframe-http-checks
-source /tmp/mavframe-http-checks/bin/activate
+python3.13 -m venv .venv-http
+. .venv-http/bin/activate
 python -m pip install -r requirements-web.txt pytest
 python -m pytest -q tests/http_server_regression.py
 ```
