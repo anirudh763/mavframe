@@ -1,0 +1,41 @@
+name: Measure
+
+# Produces handbook/bench/<date>-linux-<sha>.md. The file is printed to the job
+# log between BEGIN/END markers and committed by hand from there. A
+# workflow_dispatch trigger only runs from the default branch, so pull
+# requests that change what is measured also run it.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tools/measure.sh
+      - bench/**
+      - src/**
+      - include/**
+      - tests/report.py
+      - tests/harness.py
+      - .github/workflows/measure.yml
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Measure the branch head itself, not the temporary PR merge commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Measure
+        run: |
+          out=$(CC=gcc sh tools/measure.sh)
+          echo "----- BEGIN $out -----"
+          cat "$out"
+          echo "----- END $out -----"
