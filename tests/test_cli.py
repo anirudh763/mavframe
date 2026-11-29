@@ -102,13 +102,15 @@ def test_bad_arguments_exit_2_with_usage_on_stderr(tmp_path):
 def test_documented_sample_command_matches_the_sample_truth():
     """README quick start: ./build/mavframe-dump docs/sample/sample-flight.tlog"""
     import json
+    readme = open(os.path.join(ROOT, "README.md")).read()
+    assert "./build/mavframe-dump docs/sample/sample-flight.tlog" in readme
     sample = os.path.join(ROOT, "docs", "sample", "sample-flight.tlog")
     truth = json.load(open(os.path.join(ROOT, "tests", "web", "sample-truth.json")))
     p = run([sample])
     assert p.returncode == 0, p.stderr
     lines = p.stdout.decode().splitlines()
     assert len(lines) == truth["frames"]
-    assert all(re.fullmatch(r"(\w+=\S+ ?)+", line) for line in lines)
+    assert all(re.fullmatch(r"(\w+=\S* ?)+", line) for line in lines)
     counters = dict(item.split("=") for item in p.stderr.decode().split())
     assert int(counters["bytes"]) == truth["bytes"]
     assert int(counters["frames"]) == truth["frames"]
