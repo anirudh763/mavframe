@@ -71,8 +71,7 @@ All numbers come from one CI run on a GitHub Linux runner:
   and [76.0 MB/s](handbook/bench/2026-11-29-linux-9b7f155.md#throughput-mavframe-bench) fed one byte at a time.
   Runner hardware varies between runs, so treat these as rough.
 - [312 bytes](handbook/bench/2026-11-29-linux-9b7f155.md#code-size) of memory per parser instance.
-- [1,022 checks](handbook/bench/2026-11-29-linux-9b7f155.md#native-checks-test_mavframe) in the C unit tests, with
-  0 failures.
+- [1,022 checks](handbook/bench/2026-11-29-linux-9b7f155.md#native-checks-test_mavframe) in the C unit tests, all passing.
 
 ## Design decisions
 
@@ -83,7 +82,7 @@ All numbers come from one CI run on a GitHub Linux runner:
   one at a time.
 - Chose to report and count rejected candidates over skipping them quietly, because users need to know how much was
   lost; the cost is counters that need explaining, such as `.tlog` timestamp bytes counted as dropped.
-- Chose a static site with no accounts over a hosted service, because captures can be sensitive; the cost is that
+- Chose a static site with no server accounts over a hosted service, because captures can be sensitive; the cost is that
   nothing is shared or saved between devices.
 
 More are in [handbook/DECISIONS.md](handbook/DECISIONS.md).
