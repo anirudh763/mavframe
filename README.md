@@ -183,7 +183,7 @@ Live serial reads need a supported secure desktop browser and the user's port ch
 worker with a bounded 8 MiB byte history and a 1 GiB / 30-minute session limit. File inspection accepts up to 256 MiB.
 Session totals and retained-tail analysis are labelled separately; packet loss is inferred, not measured RF loss.
 No physical radio test is claimed. After an online visit the inspector and synthetic sample work offline;
-private captures are never placed in the service-worker cache. See [architecture](ARCHITECTURE.md),
+private captures are never placed in the service-worker cache. See [architecture](handbook/ARCHITECTURE.md),
 [decisions](DECISIONS.md), [failure modes](FAILURE_MODES.md) and [cost/support hypotheses](FINOPS_AND_PRICING.md).
 
 Browser dependencies are reproducible: `npm --prefix tests/web ci`, then

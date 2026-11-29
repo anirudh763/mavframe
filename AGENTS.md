@@ -51,3 +51,22 @@ These interface and acceptance requirements supersede decorative-number guidance
 ## Owner UI copy rule — November 15, 2026
 
 Use concise domain labels and actions. Remove taglines, hero/tutorial paragraphs, decorative numbered badges, and text that narrates how the visible interface works. Do not add desk/workbench metaphors or internal-framework explanations to product screens. Keep necessary field labels, actionable errors, factual statuses, privacy/cost/trust notices brief; put detailed methods and limitations in Help or a disclosure. Preserve meaningful IDs, version numbers, measurements, data and accessibility names. Empty space is not a reason to add prose.
+
+## Four-role workflow (added 2026-11-29)
+
+Planning lives in [handbook/PRD.md](handbook/PRD.md), [handbook/ARCHITECTURE.md](handbook/ARCHITECTURE.md) and
+[handbook/PHASES.md](handbook/PHASES.md). `docs/` is the published site; do not put planning documents there. Work is
+split across four roles, each on its own branch and pull request:
+
+| Role | Owns | Branch pattern |
+|---|---|---|
+| System | parser invariants, measurement, real-capture evidence, performance | `feat/sys-*` |
+| Back-end / CLI | `mavframe-dump`, tools, test portability | `feat/api-*` |
+| Front-end / UX | `docs/` interface, navigation, accessibility | `feat/ui-*` |
+| DevOps and Docs | CI, hosting configuration, README and handbook | `chore/ci-*` |
+
+- One phase at a time, in the order in `handbook/PHASES.md`. Each phase has a GitHub issue; its pull request references
+  the issue and uses conventional commit prefixes (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
+- Every rule above still applies. Merging, issue creation and repository settings stay out of scope unless the owner
+  authorizes them for a specific task; that authorization does not carry over to later tasks.
+- A role that needs a change in another role's area records it in `handbook/PHASES.md` or the issue rather than making it.
