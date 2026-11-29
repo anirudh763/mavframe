@@ -49,32 +49,46 @@ async function visibleText(page) {
     ? [...document.querySelectorAll("nav, header, details")].map((e) => e.innerText).join("\n")
     : document.body.innerText);
 }
-async function sameOriginLinks(page) {
-  return page.evaluate((origin) => [...document.querySelectorAll("a[href]")]
+const FILE = /\.(tlog|bin|json|md|csv|txt|xml|webmanifest|wasm|png|svg)$/;
+async function visibleLinks(page) {
+  return page.evaluate(() => [...document.querySelectorAll("a[href]")]
     .filter((a) => a.getClientRects().length && !a.closest("[hidden]"))
-    .map((a) => new URL(a.getAttribute("href"), location.href))
-    .filter((u) => u.origin === origin && !/\.(tlog|bin|json|md|csv|txt|xml|webmanifest|wasm|png|svg)$/.test(u.pathname))
+    .map((a) => new URL(a.getAttribute("href"), location.href).href));
+}
+async function sameOriginLinks(page) {
+  return (await visibleLinks(page)).map((h) => new URL(h))
+    .filter((u) => u.origin === new URL(base).origin && !FILE.test(u.pathname))
+    // One message filter stands for the rest.
+    .filter((u) => !/[?&]msg=[1-9]/.test(u.hash))
     // Frame rows are one view; the first selected frame stands for the rest.
     .filter((u) => !/^#\/frames\/[1-9]/.test(u.hash))
-    .map((u) => u.pathname + u.search + u.hash), new URL(base).origin);
+    .map((u) => u.pathname + u.search + u.hash);
 }
 
 test("first visit: every linked view loads with no server requests, 404s or account wording", async () => {
   const { context, page, problems } = await freshPage();
   await page.goto(base); await ready(page);
-  const offline = page.locator("#offline-status");
-  assert.equal(await offline.count() && await offline.isVisible(), false, "no offline banner on first load");
+  // Wait for the service worker's verdict, then check neither offline line shows as a banner.
+  await page.waitForFunction(() => /^(ready|error)$/.test(document.querySelector("#offline-status")?.dataset.state || ""), null, { timeout: 30000 });
+  for (const path of ["/", "/#/"]) {
+    await page.goto(new URL(path, base).href); await ready(page).catch(() => page.waitForTimeout(1000));
+    for (const id of ["#offline-status", "#pwa-status-public"]) assert.equal(await page.locator(id).isVisible(), false, `${id} shows on first load of ${path}`);
+  }
   // "/#/" is the public landing (also the first view on the GitHub Pages copy).
-  const seen = new Set(); const queue = ["/", "/#/"]; const wording = []; const from = new Map();
-  while (queue.length && seen.size < 40) {
+  const seen = new Set(); const queue = ["/", "/#/"]; const wording = []; const from = new Map(); const files = new Set();
+  while (queue.length && seen.size < 80) {
     const target = queue.shift(); if (seen.has(target)) continue; seen.add(target);
     await page.goto("about:blank"); await page.goto(new URL(target, base).href); await settle(page);
     await openAllDetails(page);
     const m = (await visibleText(page)).match(FORBIDDEN_TEXT);
     if (m) wording.push(`${target} (linked from ${from.get(target) || "start"}): "${m[0]}"`);
+    for (const href of await visibleLinks(page)) { const u = new URL(href); if (u.origin === new URL(base).origin && FILE.test(u.pathname)) files.add(u.pathname); }
     for (const link of await sameOriginLinks(page)) if (!seen.has(link)) { queue.push(link); if (!from.has(link)) from.set(link, target); }
   }
   console.log("crawled:", [...seen].join(" "));
+  assert.deepEqual(queue.filter((q) => !seen.has(q)), [], "crawl stopped before visiting every link");
+  for (const file of files) assert.equal((await page.request.get(new URL(file, base).href)).status(), 200, file);
+  console.log("linked files:", [...files].join(" "));
   await context.close();
   assert.deepEqual(wording, [], "account, sign-in or unavailable wording");
   assert.deepEqual([...new Set(problems)], [], "requests and errors while crawling " + [...seen].join(" "));
