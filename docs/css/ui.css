@@ -259,16 +259,7 @@ input,textarea,select { font-size: max(16px, 1em); }
 }
 @supports (height: 100dvh) { .auth-screen { min-height: min(760px,calc(100dvh - 112px)); } }
 
-/* Connected-suite navigation and optional, explicit team-interest form. */
-.suite-menu .mega-panel { width: min(430px, 90vw); }
-.suite-menu .mega-panel a { min-height: 50px; }
-.suite-unavailable { display: grid; grid-template-columns: 24px minmax(0,1fr); gap: 2px; padding: 10px; color: var(--muted); }
-.workspace-suite { margin: 12px 0; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); }
-.workspace-suite summary { display: flex; align-items: center; min-height: 44px; padding: 0 8px; cursor: pointer; font-weight: 700; }
-.workspace-suite > div { display: grid; gap: 3px; padding: 0 4px 8px; }
-.workspace-suite a,.workspace-suite span { display: flex; align-items: center; min-height: 44px; padding: 7px; color: var(--ink); text-decoration: none; }
-.workspace-suite a:hover,.workspace-suite a:focus-visible { background: var(--rail); }
-.workspace-suite span { color: var(--muted); font-size: .9rem; }
+/* Optional, explicit team-interest form (unlinked on the hosted site). */
 .access-section form { display: grid; gap: 8px; width: min(100%, 520px); margin-top: 18px; }
 .access-section form label { margin-top: 4px; font-weight: 700; }
 .access-section form input,.access-section form select,.access-section form textarea { box-sizing: border-box; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; }
@@ -283,9 +274,6 @@ input,textarea,select { font-size: max(16px, 1em); }
 .custom-dialect-panel .toolbar > label:not(.btn) { display: inline-flex; align-items: center; min-height: 44px; }
 .custom-dialect-panel label.btn,.custom-dialect-panel button { min-height: 44px; }
 .custom-dialect-panel [data-state="error"] { color: var(--danger); }
-.trust-suite summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
-.trust-suite nav { display: flex; flex-wrap: wrap; gap: 8px; }
-.trust-suite nav span { display: flex; align-items: center; min-height: 44px; color: var(--muted); }
 
 @media print {
   body.print-report-mode > * { visibility: hidden !important; }

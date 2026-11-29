@@ -2290,7 +2290,7 @@ function wire() {
   $("scrim").addEventListener("click", () => closeSheet(true));
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
-    const menu = event.target.closest?.('.workspace-suite[open], .account-menu[open], .public-account[open], .support-tools[open], .inspection-tools[open]');
+    const menu = event.target.closest?.('.account-menu[open], .public-account[open], .support-tools[open], .inspection-tools[open]');
     if (!menu) return;
     event.preventDefault(); event.stopPropagation();
     menu.open = false; menu.querySelector('summary')?.focus();
