@@ -11,7 +11,7 @@ frame and field, in a terminal or in your browser.
 cmake -S . -B build && cmake --build build && ./build/mavframe-dump docs/sample/sample-flight.tlog
 ```
 
-![Mavframe Workbench at 1440 px after the synthetic demo, showing a decoded HEARTBEAT frame](handbook/assets/workbench-1440.png)
+![Mavframe Workbench at 1440 px after the synthetic demo, with its first finding, a CRC failure, selected](handbook/assets/workbench-1440.png)
 
 ## Problem
 
