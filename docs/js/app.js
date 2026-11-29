@@ -392,7 +392,7 @@ function render({ keepFocus = false } = {}) {
   for (const [name, id] of Object.entries(SCREENS)) $(id).querySelector("h1").textContent = name === screen && productTitle ? productTitle : TITLES[name];
   document.body.classList.toggle("product-mode", !!route.product);
   document.body.classList.toggle("canonical-mode", !!route.canonical);
-  const primary = ['overview', 'reports', 'settings'].includes(screen) ? screen : screen === 'system' ? 'settings' : 'workbench';
+  const primary = ['overview', 'reports', 'settings', 'help'].includes(screen) ? screen : screen === 'system' ? 'settings' : 'workbench';
   for (const link of document.querySelectorAll('[data-canonical]')) {
     if (link.closest('.canonical-nav') && link.dataset.canonical === primary) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
@@ -432,6 +432,8 @@ function render({ keepFocus = false } = {}) {
     a.href = `#/${a.dataset.route}${state.scenarioId && ['capture', 'frames'].includes(a.dataset.route) ? '?scenario=' + state.scenarioId : ''}`;
     if (a.dataset.route === nav) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
+  // The Frames tab keeps a loaded scenario in its link, as the old sidebar did, so copied URLs reopen it.
+  for (const a of document.querySelectorAll('.product-nav a[data-context="frames"]')) a.setAttribute('href', `#/frames${state.scenarioId ? '?scenario=' + state.scenarioId : ''}`);
   const back = $("back-link");
   back.hidden = shown !== "details";
   back.href = buildHash("frames", route.params);
@@ -2188,7 +2190,10 @@ function wire() {
       render({ keepFocus: true });
     },
   });
-  $('overview-demo').addEventListener('click', async () => { navigate('/workbench'); await loadScenario('heartbeat'); });
+  // The demo lands on Workbench with the synthetic sample and its first finding selected.
+  $('overview-demo').addEventListener('click', async () => { navigate('/workbench'); await loadSample(); if (state.result) stepIssue(1); });
+  // Saved runs and server settings only exist where the server stores them.
+  if (document.querySelector('meta[name="server-persistence"][content="enabled"]')) for (const item of document.querySelectorAll('[data-server-only]')) item.hidden = false;
   $('settings-offline').addEventListener('click', () => $('offline-prepare').click());
   $('settings-theme').addEventListener('click', toggleTheme);
   for (const link of document.querySelectorAll('[data-canonical], [data-context]')) link.addEventListener('click', event => {

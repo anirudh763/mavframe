@@ -161,7 +161,7 @@
   function button(text,action){const item=node('button',text,{type:'button',class:'button btn secondary'});item.addEventListener('click',()=>Promise.resolve(action()).catch(error=>note(error.message)));return item;}
   class ServerWorkspace extends HTMLElement {
     connectedCallback(){
-      if(this.built)return;this.built=true;this.classList.add('server-workspace');
+      if(this.built)return;this.built=true;this.classList.add('server-workspace');this.hidden=!enabled;
       this.heading=node('h2',this.getAttribute('view')==='reports'?'Saved runs':this.getAttribute('view')==='overview'?'Workspace status':'Server workspace');
       this.status=node('p','',{role:'status','aria-live':'polite','aria-atomic':'true',class:'server-save-status'});
       this.append(this.heading,this.status);this.controls=node('div',null,{class:'server-workspace-actions'});this.append(this.controls);
