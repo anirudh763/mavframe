@@ -152,8 +152,8 @@ Acceptance checks:
   navigation, shows usable content without those requests.
 - Keyboard, focus, axe (light and dark) and 320/768/1440 px checks pass; before and after screenshots at 390 and 1440 px.
 - `CACHE` bumped; frozen paths unchanged.
-- After Agent 4 merges, the branch is rebased on `main`, `CACHE` bumped again, gates rerun, and the preview URL
-  reported from that push.
+- Built after Agent 4 merged (a change from the original order, so that the branch starts from the newest `main` and
+  its Vercel preview exists on first push). Live `main` keeps the Agent 3 items until the owner merges it.
 
 ## Phase 4: Agent 4, DevOps and Docs (`chore/ci-vercel-readme`)
 
@@ -180,7 +180,14 @@ Work:
 Acceptance checks:
 - Zero broken relative links, including in `AGENTS.md` and CI.
 - README word count and command run literally from a fresh shell.
-- The live smoke test passes; the repository homepage is the Vercel URL.
+- The live smoke test (`tests/web/smoke_live.mjs`) passes: zero console errors on boot and the synthetic demo at
+  320/768/1440 px, HTTP 200 on refresh of the product paths, 404 (not the app shell) for `/api/*`, health paths and
+  missing assets, and the Wasm MIME, nosniff and Referrer-Policy headers. Opening Settings on the static host logs four
+  404 console errors for the server health checks until Agent 3 removes them; the smoke test does not hide that.
+- No Content-Security-Policy header: the page already enforces its CSP through a `<meta>` tag, and previews are behind
+  Vercel deployment protection, so a header policy could not be checked live before merge.
+- The repository homepage is the Vercel URL. GitHub Pages still serves the old site; turning it off is a settings
+  change outside this task's authorization.
 - Until the owner merges Agent 3, live `main` still has the Agent 3 items; the final report says so.
 - Hazard: Vercel serves at the root, so production shows the canonical workspace mode (`app.js:135-138`), never
   publicly hosted before, with the pre-Agent-3 UI. Before merging, record what the app requests on boot and on

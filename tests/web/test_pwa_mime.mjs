@@ -13,7 +13,7 @@ test('the install manifest is permitted only from the app origin', () => {
   assert.ok(directives.includes("manifest-src 'self'"));
 });
 
-test('Pages Markdown/SQL MIME types cache offline; HTML substitutions fail visibly without replacing a working worker', async () => {
+test('Pages Markdown MIME types cache offline; HTML substitutions fail visibly without replacing a working worker', async () => {
   const types = {
     '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
     '.woff2': 'font/woff2', '.tlog': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml',
@@ -72,7 +72,8 @@ test('Pages Markdown/SQL MIME types cache offline; HTML substitutions fail visib
     await page.reload(); await waitParsed(page, 'sample-flight.tlog');
     await context.setOffline(false);
 
-    for (const ext of ['.md', '.sql', '.wasm']) {
+    // The site ships Markdown (sample notes) and Wasm; the SQL proposal moved to proposals/.
+    for (const ext of ['.md', '.wasm']) {
       invalid = ext; revision++;
       const failedContext = await browser.newContext({ serviceWorkers: 'allow' }); contexts.push(failedContext);
       const failedPage = await failedContext.newPage();
