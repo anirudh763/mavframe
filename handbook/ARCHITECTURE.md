@@ -1,6 +1,7 @@
 # Mavframe architecture
 
-Status: describes `e31bca6` (2026-11-17). Moved here from the repository root on 2026-11-29. Decisions are written as
+Status: describes `7e6d334` (2026-12-02, after Phase 3 merged as #28), amended on `feat/capture-first-workbench` with
+AD-8 to AD-11. Moved here from the repository root on 2026-11-29. Code is cited by function name, not line number. Decisions are written as
 invariants (Binds / Prevents / Rule) so that the four roles in [PHASES.md](PHASES.md) cannot build incompatible
 pieces; history and reasons live in [DECISIONS.md](DECISIONS.md).
 
@@ -28,11 +29,11 @@ flowchart LR
 The public site serves code, the synthetic samples and one redacted public capture
 (`docs/sample/real-flight-redacted.tlog`). Captures the user opens, their findings and reports are produced and kept in
 the browser; the service worker's allowlist never includes a user's capture. Requests the public page can still make
-today, none carrying capture bytes: opening System or Settings fetches `/healthz`, `/readyz`, `/api/system` and
-`/metrics` from whatever host serves the page (`docs/js/app.js:439`, `:461-464`); a user can configure optional Supabase
-sync of saved views and preferences (`app.js:1983`, `:2002`, `docs/js/sync-provider.js`); the team-interest form posts
-only if `docs/js/team-config.js` sets an endpoint, which it does not (`app.js:1812`). Agents 3 and 4 remove these from
-the hosted UI. The local serving process
+today, none carrying capture bytes: a user can configure optional Supabase sync of saved views and preferences from the
+URL-only profile screen (`createSyncProvider` in `docs/js/sync-provider.js`); the team-interest form posts only if
+`docs/js/team-config.js` sets an endpoint, which it does not. The System and Settings checks (`refreshSystem` in
+`docs/js/app.js`, which fetches `/healthz`, `/readyz`, `/api/system` and `/metrics`) run only when the serving process
+marks the page as server mode (AD-5). The local serving process
 (`tools/http_server.py`) adds optional server persistence; it is not part of the public site (see "Implemented
 private server mode" below).
 
@@ -47,10 +48,14 @@ flowchart LR
 
 ## Invariants
 
-**AD-1. The C parser is the only framing and CRC implementation.**
-Binds: CLI, Wasm glue, `docs/js/*`, tests. Prevents: a JavaScript or Python path that disagrees with the native
-parser. Rule: browser code reads frames from `docs/mavframe.wasm` events; `core.js` is the analysis core; `app.js`
-renders, routes and handles I/O but never parses frames.
+**AD-1. The C parser alone decides frame boundaries and CRC validity.**
+Binds: CLI, Wasm glue, `docs/js/*`, tests. Prevents: a JavaScript or Python path that accepts or rejects a frame
+differently from the native parser. Rule: browser code takes frames, their offsets and their CRC result from
+`docs/mavframe.wasm` events; `core.js` is the analysis core; `app.js` renders, routes and handles I/O and never parses
+frames. Two JavaScript paths overlap the parser's knowledge and are allowed because neither accepts or rejects a frame:
+`docs/js/custom-dialect.js` has its own X.25 CRC-16 (`x25`) to compute CRC_EXTRA seeds from user XML, which it hands to
+the parser's table; `anatomy.js` and `core.js` re-derive the v1/v2 header layout to label bytes and read `.tlog`
+timestamps for display. Any change to the header layout must change those two together with `src/`.
 
 **AD-2. The parser takes one byte at a time and never allocates.**
 Binds: `src/`, `include/`. Prevents: a buffering API that changes resynchronisation behaviour between hosts.
@@ -69,9 +74,10 @@ hand. CI regenerates and diffs the first two plus `sample-flight.tlog` and `samp
 
 **AD-5. Nothing leaves the browser on the public site.**
 Binds: `docs/`, any hosting config. Prevents: uploads, telemetry or server calls that a static host cannot back.
-Rule: the hosted UI makes no request carrying capture data and, once Agents 3 and 4 land, no request to `/api/*`,
-health endpoints or a sync provider; those belong to the local serving process. A static host must not rewrite
-`/api/*` to the app shell.
+Rule: the hosted UI makes no request carrying capture data and no request to `/api/*`, health endpoints or a sync
+provider; those belong to the local serving process. Server mode exists only when that process injects
+`<meta name="server-persistence" content="enabled">`. Without it, no view fetches health or API endpoints and no copy
+mentions a server. A static host must not rewrite `/api/*` to the app shell.
 
 **AD-6. Shipped `docs/` changes bump the service-worker cache.**
 Binds: every PR touching `docs/`. Prevents: installed clients keeping stale assets. Rule: increment `CACHE` in
@@ -81,11 +87,39 @@ Binds: every PR touching `docs/`. Prevents: installed clients keeping stale asse
 Binds: README, UI copy, handbook. Prevents: stale or hand-typed measurements. Rule: each number links to, or is
 printed by, a committed file or test (`handbook/bench/` from Agent 1, `tests/report.py`).
 
+**AD-8. The Workbench is capture-first.**
+Binds: `docs/index.html`, `app.js` (`renderScenario`, `run`), every Workbench view. Prevents: demo or tutorial content
+pushing the user's own capture below the fold, and demo advice shown for a user's file. Rule: on Workbench, Frames,
+Anomalies and Packet bytes, the user's capture (toolbar, status, summary or frame list) comes first; synthetic scenarios
+live in one closed-by-default "Sample scenarios" disclosure after it. Advice that names a scenario ("Normal heartbeat")
+appears only when the loaded capture is itself a sample.
+
+**AD-9. One view per tab, one current item per navigation.**
+Binds: canonical navigation, the Frames / Anomalies / Packet bytes tabs, `aria-current`. Prevents: two tabs marked
+current, and tabs that show the same view. Rule: exactly one link in each navigation carries `aria-current="page"`; a
+URL maps to exactly one tab. Unknown paths, hashes and old aliases land on a defined view (Not found or the Workbench),
+never a blank shell.
+
+**AD-10. The frame list is the primary pane.**
+Binds: `#screen-frames`, `rows.js` (`filterRows`), `inspector.css`. Prevents: a list that shows a handful of rows, hides
+columns or needs a single link to select. Rule: at 1440x900 the list fills the remaining height and shows every column
+without horizontal scrolling; the selected row is scrolled into view; clicking anywhere on a row selects it; a text
+filter (`q` in the URL) matches message name, `sys:comp` or byte offset, combined with the check and message filters.
+Filtering is done by `filterRows` over parser output, never by re-parsing.
+
+**AD-11. Degraded timestamps are labelled, not dropped.**
+Binds: `core.js` result fields, `app.js` (`timeMode`, Capture summary, message rates, timeline), `capture-report.js`.
+Prevents: one reversed `.tlog` timestamp turning every time and rate into "n/a" with no reason. Rule: a `.tlog` keeps
+time mode when its earliest and latest record times span a positive interval; reversals are counted and shown next to the
+duration and rates ("N timestamp reversals; times are record order, not flight time"). Rates are shown with that
+label. Time mode is off only when no record has a plausible timestamp, and then the reason names the actual cause
+(raw stream, or no usable timestamps) rather than "raw streams" for a `.tlog`.
+
 ## Seed (true today, owned by the code)
 
 - Hosting modes: under a path prefix (GitHub Pages, `/mavframe/`) the app shows the public shell with hash routes;
   at the root (`/`, `/overview`, `/workbench`, `/reports`, `/settings`) it shows the canonical workspace
-  (`docs/js/app.js:135-138`). Server features turn on only when the serving process injects
+  (`parseHash` in `docs/js/app.js`). Server features turn on only when the serving process injects
   `<meta name="server-persistence" content="enabled">` (`docs/js/workspace-ui.js:4`).
 - Tests: C (`tests/test_mavframe.c`), Python differential and CLI (`tests/*.py`, pymavlink 2.4.50), Node wasm and
   Playwright browser tests (`tests/web/`).
@@ -177,7 +211,8 @@ and `docs/licenses/IBM-Plex-OFL.txt`; no remote font request is needed.
 Control-state anomaly detection is not implemented: the anomaly page exposes existing
 CRC/sequence findings and names that limit. Physical-radio validation, manual human
 screen-reader testing and hosted Kubernetes deployment are not established by browser
-checks. Frontend evidence is in `artifacts/verification/post-restart/`.
+checks. `test_product_routes.mjs` writes its route screenshots to `artifacts/verification/post-restart/`, which is not
+committed; committed screenshots are under `handbook/assets/`.
 
 
 ## Implemented private server mode
