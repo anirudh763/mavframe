@@ -854,7 +854,9 @@ function renderMessages() {
   const hz = (v) => (Number.isNaN(v) ? "n/a" : v.toFixed(2));
   $("msg-rates-note").hidden = !r.timestampReversals;
   $("msg-rates-note").textContent = r.timestampReversals ? `Rates use .tlog record times and are approximate: ${reversalText(r.timestampReversals)}.` : "";
-  const rows = r.messages.map((m) => {
+  // Finding 5: a message id seen only on rejected candidates (count 0) is not a message type; its header is
+  // untrusted. Those candidates stay in the CRC and unsupported counts and the CRC failed filter.
+  const rows = r.messages.filter((m) => m.count > 0).map((m) => {
     const many = m.sources.length > 1;
     return el("tr", {},
       el("td", { class: "num", text: m.msgid }),
@@ -871,8 +873,7 @@ function renderMessages() {
 
 function fillMessageFilter() {
   const r = state.result;
-  const ids = new Set(r.messages.map((m) => m.msgid));
-  for (const it of r.issues) if (CANDIDATE_KINDS.has(it.kind)) ids.add(it.msgid);
+  const ids = new Set(r.messages.filter((m) => m.count > 0).map((m) => m.msgid));
   $("msg-filter").replaceChildren(el("option", { value: "", text: "All messages" }),
     ...[...ids].sort((a, b) => a - b).map((id) => el("option", { value: String(id), text: `${msgLabel(id)} (${id})` })));
 }
