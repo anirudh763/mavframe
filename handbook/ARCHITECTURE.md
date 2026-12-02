@@ -112,7 +112,9 @@ without horizontal scrolling; the selected row is scrolled into view; clicking a
 filter (`q` in the URL) matches message name, `sys:comp`, or a number (decimal or `0x`) as message id or byte offset,
 combined with the check and message filters, and a numeric filter says in words what it matches (`describeQuery`).
 Below 600 px the list keeps Check, Message and Note and fits the screen with no sideways scrolling; Time, Offset,
-Sys:Comp and Seq move to the selected row's detail. Filtering is done by `filterRows` over parser output, never by
+Sys:Comp and Seq move to the selected row's detail, and a "More columns" toggle (remembered on the device as
+`mavframe_columns_v1`) brings them back as a table that scrolls inside its own region. A "Skip to rows" control is the
+first stop after the Frames heading, so the first row is two key presses away at any height. Filtering is done by `filterRows` over parser output, never by
 re-parsing.
 
 **AD-11. Degraded timestamps are labelled, not dropped or stretched.**

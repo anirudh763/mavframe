@@ -508,8 +508,8 @@ test("gate 3: every route change moves focus to the H1 and sets the title", asyn
   await page.evaluate(() => { location.hash = "#/no-such-screen"; });
   await page.waitForFunction(() => document.title === "Not found – Mavframe");
   assert.equal(await focusedH1(page), "Not found");
-  await page.locator("#screen-notfound").getByRole("link", { name: "Capture" }).click();
-  await page.waitForFunction(() => document.title === "Capture – Mavframe");
+  await page.locator("#screen-notfound").getByRole("link", { name: "Workbench" }).click();
+  await page.waitForFunction(() => document.title === "Workbench – Mavframe");
   await page.close();
 });
 

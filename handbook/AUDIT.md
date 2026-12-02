@@ -127,12 +127,13 @@ Persona notes:
 - **Keyboard and screen-reader user.** "The filter's meaning is read with it. No human screen-reader session was run."
 - **Maintainer.** "No regressions in the walk; 0 server calls on the static host."
 
-### Logged, not fixed here
+### Logged in the third pass, fixed in the follow-up (`tests/web/test_keyboard_names.mjs`)
 
-1. Below 880 px of height (no analyzer layout), Tab needs 12 presses from Inspect frames to the first row: five
-   check chips, the Message menu, the filter and two issue buttons come first. A roving tab stop for the chips or a
-   "Skip to rows" link would cut it.
-2. The hash routes still title the Workbench screen "Capture" (`#/capture`, and `#/login` on a static host), while
-   `/workbench` says "Workbench". One name needs a route-wide rename and its tests.
-3. On phones, Time, Offset, Sys:Comp and Seq are only in the selected row's detail; a "More columns" disclosure could
-   bring them back on request.
+1. Below 880 px of height, Tab needed 12 presses from the Frames heading to the first row. A "Skip to rows" control is
+   now the first stop after the heading: Tab, then Enter, lands on the first (or selected) row at 1280x800, 1024x768
+   and 390x844.
+2. The hash routes titled the Workbench screen "Capture". The h1, document title, breadcrumb, Not found link, empty
+   Frames link and the Features menu now say "Workbench"; `#/capture` and `#/login` still open the same screen.
+3. On phones, a "More columns" toggle (`aria-pressed`) shows Time, Offset, Sys:Comp and Seq as a table that scrolls
+   inside its region; the choice is kept in `localStorage` (`mavframe_columns_v1`) and the page itself never scrolls
+   sideways.

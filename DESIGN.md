@@ -39,9 +39,9 @@ capture command bar and linked packet bench determine composition, palette and t
 
 ## Composition and reflow
 
-- Desktop commands form one compact horizontal masthead: wordmark and purpose, Capture / Frames / Format help, explicit
+- Desktop commands form one compact horizontal masthead: wordmark and purpose, Workbench / Frames / Format help, explicit
   theme choice and source link. There is one page banner. Location and Back are a labelled region, without a second banner.
-- Capture begins with the real horizontal file/sample/format command bar and an adjoining status/progress strip. The
+- Workbench (`/workbench`, and `#/capture` for old links) begins with the real horizontal file/sample/format command bar and an adjoining status/progress strip. The
   loaded capture follows as a source line, numeric summary, qualified assumptions and a message-type table. Counts come
   from the parser; the sample is labelled synthetic and never presented as a real flight. Synthetic scenarios sit in one
   closed "Sample scenarios" disclosure after the capture on every Workbench view (handbook/ARCHITECTURE.md AD-8).
@@ -63,11 +63,11 @@ capture command bar and linked packet bench determine composition, palette and t
 
 | Route | Screen |
 |---|---|
-| `#/capture` | Open a file or the engineering sample; summary and message types |
+| `#/capture` | Workbench (old link; same screen as `/workbench`): open a file or the engineering sample; summary and message types |
 | `#/frames?check=&msg=&q=&page=` | Timeline, filters and frame list; analyzer when it fits. `q` matches message name, `sys:comp`, or a number (decimal or `0x` hex) as a message id or byte offset. Next/Previous issue stay inside the filter. A numeric `q` is explained under the filters. Below 600 px the list shows Check, Message and Note |
 | `#/frames/<index>?tab=&f=` | Selected frame in the wide analyzer; contextual Details otherwise |
 | `#/help` | Format help |
-| other `#/` paths | Not found, with Capture link |
+| other `#/` paths | Not found, with a Workbench link |
 
 Legacy `#view=issues&msg=30&sel=f12` links still map into these routes. Route, title, H1, breadcrumb and current navigation
 agree. Back preserves filters and undoes a typed `q`. A click anywhere on a row selects it. Wide row selection keeps list focus, ArrowUp/Down moves the selection, selecting a field
@@ -103,7 +103,7 @@ including grayscale silhouettes, are inspected in `Downloads/active/mavframe-pac
 
 ## Local tools in version 4
 
-Capture keeps live radio and finite fuzz controls in named, initially collapsed sections.
+Workbench keeps live radio and finite fuzz controls in named, initially collapsed sections.
 Live counters distinguish the full bounded session from the retained byte tail. Reports
 download actual capture-wide counters without raw payloads. The byte mutation dialog
 keeps the eight header targets and byte rows available in the desktop analyzer; its native
