@@ -64,7 +64,7 @@ capture command bar and linked packet bench determine composition, palette and t
 | Route | Screen |
 |---|---|
 | `#/capture` | Open a file or the engineering sample; summary and message types |
-| `#/frames?check=&msg=&q=&page=` | Timeline, filters and frame list; analyzer when it fits. `q` matches message name, `sys:comp`, or a number (decimal or `0x` hex) as a message id or byte offset. Next/Previous issue stay inside the filter |
+| `#/frames?check=&msg=&q=&page=` | Timeline, filters and frame list; analyzer when it fits. `q` matches message name, `sys:comp`, or a number (decimal or `0x` hex) as a message id or byte offset. Next/Previous issue stay inside the filter. A numeric `q` is explained under the filters. Below 600 px the list shows Check, Message and Note |
 | `#/frames/<index>?tab=&f=` | Selected frame in the wide analyzer; contextual Details otherwise |
 | `#/help` | Format help |
 | other `#/` paths | Not found, with Capture link |
@@ -86,6 +86,9 @@ Sequence-gap estimates carry the fully-observed-channel and in-order-arrival ass
 The AI-assistance disclosure stays visible in Format help.
 
 JSON exports omit all raw payloads unless the user explicitly opts in, including familiar message IDs and damaged headers.
+Capture exports are schema `mavframe-capture/2`: `messages` lists only types with valid frames, and ids seen only on
+CRC-failed candidates are in `rejected_only_message_ids`. Saved runs store the summary-only report, which has no
+`messages`, so both `/1` and `/2` saved runs still reopen.
 Header-only unsupported/bad-flags candidates export neither payload nor an inferred CRC. A visual change must not change
 this boundary or the cancellation race fix. For a visual-only change the C source, headers, Wasm, analysis core, generated definitions
 and sample capture remain byte-identical. The version 4 protocol upgrade deliberately changes the

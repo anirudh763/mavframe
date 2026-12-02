@@ -13,7 +13,8 @@ export async function buildCaptureReport({ result: r, bytes, fileName, isSample 
   const untrusted = !!(r.timestampReversals || jumps);
   const duration = !untrusted && r.endTs > r.firstTs ? (r.endTs - r.firstTs) / 1e6 : null;
   return {
-    schema: 'mavframe-capture/1',
+    // /2: `messages` holds only types with valid frames; rejected-only ids are in `rejected_only_message_ids`.
+    schema: 'mavframe-capture/2',
     tool: { name: 'mavframe', version: MAVFRAME_VERSION, parser: 'src/mavframe.c compiled to WebAssembly' },
     source: { name: fileName, bytes: bytes.length, sha256: r._sha256, format: r.format, synthetic: !!isSample, scope: source || 'selected local file' },
     settings: { format: r.format, dialect: customDialectName || 'Pinned common and ArduPilotMega definitions', raw_payloads: 'omitted' },
@@ -30,7 +31,9 @@ export async function buildCaptureReport({ result: r, bytes, fileName, isSample 
       field: typeof selection.field === 'string' && selection.field.length <= 128 ? selection.field : null,
     } : null,
     ...(summaryOnly ? {} : {
-    messages: r.messages.map(m => ({ id: m.msgid, name: m.name, valid_frames: m.count, crc_failures: m.crcErrors, rate_hz: untrusted ? null : number(m.rateHz), senders: m.sources.map(s => ({ system: s.sysid, component: s.compid, valid_frames: s.count, rate_hz: untrusted ? null : number(s.rateHz) })) })),
+    // Only types with valid frames; ids seen only on CRC-failed candidates are listed apart (their headers are untrusted).
+    rejected_only_message_ids: r.messages.filter(m => !m.count).map(m => ({ id: m.msgid, name: m.name, crc_failures: m.crcErrors })),
+    messages: r.messages.filter(m => m.count > 0).map(m => ({ id: m.msgid, name: m.name, valid_frames: m.count, crc_failures: m.crcErrors, rate_hz: untrusted ? null : number(m.rateHz), senders: m.sources.map(s => ({ system: s.sysid, component: s.compid, valid_frames: s.count, rate_hz: untrusted ? null : number(s.rateHz) })) })),
     senders: r.senders.map(s => ({ system: s.sysid, component: s.compid, valid_frames: s.frames, crc_candidates: s.crcErrors, sequence_gaps: s.gaps, missing_estimate: s.missing, duplicates: s.duplicates, reorders: s.reorders, missing_fraction_estimate: s.frames + s.missing ? s.missing / (s.frames + s.missing) : null, rate_hz: rate(s.frames, s.firstTs, s.lastTs, untrusted) })),
     sequence_timeline: r.sequenceTimeline.map(i => ({ kind: i.kind, offset: i.off, system: i.sysid, component: i.compid, previous_sequence: i.prevSeq, sequence: i.seq, missing_estimate: i.missing || 0, timestamp_us: number(i.ts), possible_reset: !!i.reset })),
     link_health_timeline: buildLinkHealthTimeline(r),

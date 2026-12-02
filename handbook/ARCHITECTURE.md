@@ -109,8 +109,11 @@ never a blank shell.
 Binds: `#screen-frames`, `rows.js` (`filterRows`), `inspector.css`. Prevents: a list that shows a handful of rows, hides
 columns or needs a single link to select. Rule: at 1440x900 the list fills the remaining height and shows every column
 without horizontal scrolling; the selected row is scrolled into view; clicking anywhere on a row selects it; a text
-filter (`q` in the URL) matches message name, `sys:comp` or byte offset, combined with the check and message filters.
-Filtering is done by `filterRows` over parser output, never by re-parsing.
+filter (`q` in the URL) matches message name, `sys:comp`, or a number (decimal or `0x`) as message id or byte offset,
+combined with the check and message filters, and a numeric filter says in words what it matches (`describeQuery`).
+Below 600 px the list keeps Check, Message and Note and fits the screen with no sideways scrolling; Time, Offset,
+Sys:Comp and Seq move to the selected row's detail. Filtering is done by `filterRows` over parser output, never by
+re-parsing.
 
 **AD-11. Degraded timestamps are labelled, not dropped or stretched.**
 Binds: `core.js` (`analyze` builds the clock in its chunked loop and records each message's and sender's first and
