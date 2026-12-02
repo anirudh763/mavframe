@@ -415,7 +415,7 @@ function render({ keepFocus = false } = {}) {
   (screen === 'reports' ? $('reports-exports') : document.querySelector('.capture-toolbar')).append(reportControls);
   $('reports-current').textContent = state.result ? `${state.name} · ${fmt(state.result.validFrames)} valid frames · ${fmt(state.result.crcErrors)} CRC failures` : 'Load a capture in Workbench to export a report.';
   $('overview-empty').textContent = state.result ? state.name : 'No capture loaded.';
-  $('overview-values').replaceChildren(...(state.result ? [['Valid frames', state.result.validFrames], ['CRC failures', state.result.crcErrors], ['Capture bytes', state.bytes.length]] : [['Parser', state.parser ? 'Ready' : 'Loading']]).map(([label, value]) => el('div', {}, el('dt', { text: label }), el('dd', { text: typeof value === 'number' ? fmt(value) : value }))));
+  $('overview-values').replaceChildren(...(state.result ? [['Valid frames', state.result.validFrames], ['CRC failures', state.result.crcErrors], ['Capture bytes', state.bytes.length]] : []).map(([label, value]) => el('div', {}, el('dt', { text: label }), el('dd', { text: typeof value === 'number' ? fmt(value) : value }))));
   const diagnostics = $('screen-system');
   if (screen === 'settings') { $('settings-diagnostics').append(diagnostics); diagnostics.hidden = false; diagnostics.querySelector('h1').hidden = true; }
   else { $('workspace').append(diagnostics); diagnostics.querySelector('h1').hidden = false; }
@@ -932,10 +932,10 @@ function renderFrames(route) {
   $("clear-filters").hidden = p.check === "all" && p.msg === null && !p.q;
 
   const rows = currentRows(p);
-  if (p.check === "crc" && rows.length > 0) markQuickStep(1);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   let page = Math.min(p.page, pages) - 1;
   const sel = route.screen === "details" ? route.index : -1;
+  if ((p.check === "crc" && rows.length > 0) || (sel >= 0 && issuePositions(r).includes(sel))) markQuickStep(1);
   if (sel >= 0) { const k = rows.indexOf(sel); if (k >= 0) page = Math.floor(k / PAGE); }
   state.page = page;
   renderList(rows, page, sel, p);
@@ -970,7 +970,7 @@ function renderList(rows, page, sel, p) {
     const link = el("a", { href: buildHash("details", { ...p, index: pos, tab: p.tab, f: null }), "aria-current": isSel ? "true" : null,
       "data-pos": pos, onkeydown: onRowKey, onclick: () => { if (WIDE.matches) state.keepFocusNext = true; } }, msgLabel(info.msgid));
     const note = noteText(info);
-    trs.push(el("tr", { class: isSel ? "selected" : null, "data-off": info.off, "data-pos": pos },
+    trs.push(el("tr", { class: isSel ? "selected" : null, "data-off": info.off, "data-pos": pos, "aria-rowindex": k + 2 },
       el("td", { class: "check" }, el("span", { class: `check-${info.check}`, text: CHECK_TEXT[info.check] })),
       el("td", { class: "msg" }, link),
       el("td", { class: "num", text: relTime(info.ts) || "–" }),
@@ -987,6 +987,7 @@ function renderList(rows, page, sel, p) {
   const ae = document.activeElement;
   const hadFocus = ae && ae.closest && ae.closest("#frame-table") ? ae.dataset.pos : null;
   $("frame-table").querySelector("tbody").replaceChildren(...trs);
+  $("frame-table").setAttribute("aria-rowcount", String(rows.length + 1)); // finding 9: the whole list, not this page
   const selLink = document.querySelector('#frame-table a[aria-current="true"]');
   if (selLink) {
     // AD-10: keep the selected row in view; repeat after layout, since the analyzer grid sizes the list late.
@@ -2346,7 +2347,6 @@ function wire() {
   $('scenario-select').replaceChildren(...SCENARIOS.map(scenario => el('option', { value: scenario.id, text: scenario.label })));
   $('scenario-select').addEventListener('change', event => { $('scenario-preview').textContent = scenarioById(event.target.value).preview; });
   $('run-scenario').addEventListener('click', () => loadScenario($('scenario-select').value));
-  $('dismiss-scenario-guide').addEventListener('click', () => { $('scenario-guide').open = false; $('scenario-guide').querySelector('summary').focus(); });
   $('scenario-drawer').addEventListener('toggle', () => { if (!$('scenario-drawer').hidden) render({ keepFocus: true }); });
   $('reset-scenario').addEventListener('click', () => {
     if (state.busy || !state.scenarioId) return;
