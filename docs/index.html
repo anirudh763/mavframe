@@ -10,7 +10,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mavframe">
 <meta property="og:title" content="Mavframe — MAVLink packet inspection">
-<meta property="og:description" content="Inspect local MAVLink v1/v2 captures, compare frame fields and bytes, and export findings. Parsing runs locally; server saves upload only by explicit action.">
+<meta property="og:description" content="Inspect local MAVLink v1/v2 captures, compare frame fields and bytes, and export findings. Parsing runs in your browser.">
 <meta property="og:url" content="https://mavframe.vercel.app/">
 <meta property="og:image" content="https://mavframe.vercel.app/og-card.png">
 <meta property="og:image:secure_url" content="https://mavframe.vercel.app/og-card.png">
@@ -20,7 +20,7 @@
 <meta property="og:image:alt" content="Mavframe packet inspector showing a synthetic ATTITUDE frame with a received CRC that differs from the C parser calculation.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Mavframe — MAVLink packet inspection">
-<meta name="twitter:description" content="Inspect local MAVLink v1/v2 captures, compare frame fields and bytes, and export findings. Parsing runs locally; server saves upload only by explicit action.">
+<meta name="twitter:description" content="Inspect local MAVLink v1/v2 captures, compare frame fields and bytes, and export findings. Parsing runs in your browser.">
 <meta name="twitter:image" content="https://mavframe.vercel.app/og-card.png">
 <meta name="twitter:image:alt" content="Mavframe packet inspector showing a synthetic ATTITUDE frame with a received CRC that differs from the C parser calculation.">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mavframe","applicationCategory":"DeveloperApplication","applicationSubCategory":"MAVLink capture inspector","operatingSystem":"Any device with a modern browser; Web Serial requires a supported secure desktop browser","url":"https://mavframe.vercel.app/","description":"Free, local browser analysis of MAVLink v1/v2 raw streams and .tlog captures, frame decoding, CRC comparison and reports. CRC does not authenticate signatures; the browser does not verify signatures.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"softwareVersion":"1.0.0"}</script>
@@ -151,7 +151,7 @@
       </section>
       <section id="screen-reports" class="screen" aria-labelledby="h-reports" hidden>
         <h1 id="h-reports" tabindex="-1">Reports</h1><p id="reports-current">Load a capture in Workbench to export a report.</p>
-        <div id="reports-exports"></div><p class="muted small">Capture reports omit raw payloads. Saving a run explicitly uploads its capture bytes and custom definitions to this server (32 MiB per artifact).</p>
+        <div id="reports-exports"></div><p class="muted small">Capture reports omit raw payloads.<span data-server-only hidden> Saving a run explicitly uploads its capture bytes and custom definitions to this server (32 MiB per artifact).</span></p>
         <server-workspace view="reports"></server-workspace>
         <a href="#/frames?check=issues">Inspect current protocol findings</a>
       </section>
@@ -226,7 +226,7 @@
         </div>
         <details class="box custom-dialect-panel" id="custom-dialect-panel">
           <summary>Custom message definitions</summary>
-          <p class="muted small">Pinned common and ArduPilotMega definitions are built in. Select one local entry dialect XML and the exact local XML files it names as includes; you can add includes before or after the entry file. DTDs and remote/path includes are rejected. Definitions stay in this tab unless you explicitly save a server run.</p>
+          <p class="muted small">Pinned common and ArduPilotMega definitions are built in. Select one local entry dialect XML and the exact local XML files it names as includes; you can add includes before or after the entry file. DTDs and remote/path includes are rejected. Definitions stay in this tab<span data-server-only hidden> unless you explicitly save a server run</span>.</p>
           <div class="toolbar"><label for="custom-dialect-file">Dialect entry XML</label><input type="file" id="custom-dialect-file" accept=".xml,application/xml,text/xml"><label for="custom-dialect-includes">Referenced local include XML files</label><input type="file" id="custom-dialect-includes" accept=".xml,application/xml,text/xml" multiple><button type="button" class="btn" id="clear-custom-dialect" disabled>Clear custom dialect</button></div>
           <p id="custom-dialect-name" class="muted small">No custom dialect loaded. Up to 1 MiB per file, 4 MiB combined, 8 include levels, 512 custom messages.</p>
           <p id="custom-dialect-status" role="status" aria-live="polite"></p>
@@ -242,7 +242,7 @@
         <div class="capture-tools">
           <details class="box capture-tool" id="live-panel">
           <summary>Live radio</summary>
-          <p class="muted small">Read-only. Capture bytes upload only when you save a server run.</p>
+          <p class="muted small">Read-only.<span data-server-only hidden> Capture bytes upload only when you save a server run.</span></p>
           <div class="toolbar">
             <span class="field"><label for="serial-baud">Baud rate</label><select id="serial-baud"><option value="57600">57,600</option><option value="115200" selected>115,200</option><option value="230400">230,400</option><option value="460800">460,800</option><option value="921600">921,600</option></select></span>
             <button type="button" class="btn primary" id="connect-radio">Connect radio</button>
@@ -475,7 +475,7 @@
         <h2>Finding export</h2>
         <p>Frame details can save one row as JSON: tool version, file name, size and SHA-256, offsets, CRC wire vs computed, the sequence note if any, and the assumptions above. All payload bytes are left out by default. The checkbox adds them when a full frame was retained; raw bytes may contain GPS/position or other sensitive data. Unsupported and bad-flags candidates retain only a header, so their payload and CRC are unavailable.</p>
         <h2>Privacy and license</h2>
-        <p>Files are parsed in this browser tab. Saving a server run explicitly uploads its capture and custom definitions. All inspection and export tools are free. Coverage is measured against the pinned common + ArduPilotMega XML graph only; other dialects and hardware behavior are not claimed. See the <a href="dialect-coverage.json">machine-readable message/field coverage inventory</a>. The C library and inspector are MIT licensed; message definitions use the official MAVLink XML (<a href="LICENSE-MAVLink.txt">notice</a>). Atkinson Hyperlegible is under the SIL Open Font License 1.1 (<a href="css/OFL-Atkinson-Hyperlegible.txt">license</a>).</p>
+        <p>Files are parsed in this browser tab.<span data-server-only hidden> Saving a server run explicitly uploads its capture and custom definitions.</span> All inspection and export tools are free. Coverage is measured against the pinned common + ArduPilotMega XML graph only; other dialects and hardware behavior are not claimed. See the <a href="dialect-coverage.json">machine-readable message/field coverage inventory</a>. The C library and inspector are MIT licensed; message definitions use the official MAVLink XML (<a href="LICENSE-MAVLink.txt">notice</a>). Atkinson Hyperlegible is under the SIL Open Font License 1.1 (<a href="css/OFL-Atkinson-Hyperlegible.txt">license</a>).</p>
       </section>
 
       <!-- Not found -->

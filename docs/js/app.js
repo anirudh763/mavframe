@@ -17,6 +17,8 @@ import { MAX_CUSTOM_XML_BYTES, parseCustomDialectXml } from "./custom-dialect.js
 import { buildLinkHealthTimeline } from "./link-health.js";
 import { SCENARIOS, scenarioById, observeTelemetry } from './scenarios.js';
 
+// AD-5: server views and server wording exist only when the serving process marks the page.
+const SERVER_MODE = !!document.querySelector('meta[name="server-persistence"][content="enabled"]');
 const SAMPLE = { url: "sample/sample-flight.tlog", name: "sample-flight.tlog" };
 const PAGE = 100;
 // Enlarged text gets the sequential view so viewport budgeting cannot erase the frame list.
@@ -137,6 +139,8 @@ function relTime(ts) {
 function parseHash(hash) {
   if (!hash) {
     if (location.pathname === '/' && new URLSearchParams(location.search).has('scenario')) history.replaceState(null, '', '/workbench' + location.search);
+    // AD-5: on a static host the server-only paths are old links; they land on the Workbench.
+    if (!SERVER_MODE && ['/reports', '/settings', '/system'].includes(location.pathname)) history.replaceState(null, '', '/workbench' + location.search);
     const canonical = ({ '/': 'overview', '/overview': 'overview', '/workbench': 'capture', '/reports': 'reports', '/settings': 'settings' })[location.pathname];
     if (canonical) return { ...parseHash(`#/${canonical}?${new URLSearchParams(location.search)}`), canonical: canonical === 'capture' ? 'workbench' : canonical };
     const product = ({ "/": "decoder", "/anomalies": "anomalies", "/stream": "stream", "/system": "system" })[location.pathname];
@@ -176,6 +180,7 @@ function parseHash(hash) {
     f: q.get("f") || null,
     q: (q.get("q") || "").slice(0, 64) || null,
   };
+  if (!SERVER_MODE && ['reports', 'settings'].includes(path)) return { screen: "capture", params, workspace: true };
   if (['overview', 'reports', 'settings'].includes(path)) return { screen: path, params, workspace: true };
   if (path === "capture") return { screen: "capture", params, workspace: true, appAlias };
   if (path === "help") return { screen: "help", params, workspace: true, appAlias };
@@ -465,6 +470,7 @@ function render({ keepFocus = false } = {}) {
 }
 
 async function refreshSystem() {
+  if (!SERVER_MODE) return; // AD-5: a static host has no health or API endpoints to ask.
   const button = $("refresh-system"); if (button.disabled) return;
   button.disabled = true;
   $("system-status").textContent = "Checking service…";
@@ -523,7 +529,7 @@ async function loadCustomDialect(file, includeFiles = []) {
     if (!state.parser.setCustomExtras(dialect.pairs)) throw new Error('The C/Wasm parser rejected the message-ID table.');
     state.customDialect = dialect;
     state.customDialectSources = definitionSources;
-  $('custom-dialect-name').textContent = `${file.name} · ${dialect.messageCount} custom messages · ${dialect.fieldCount} fields · ${dialect.includedFiles.length} local includes · ${dialect.includedBuiltins.length} pinned built-ins confirmed · server upload only with Save current run`;
+  $('custom-dialect-name').textContent = `${file.name} · ${dialect.messageCount} custom messages · ${dialect.fieldCount} fields · ${dialect.includedFiles.length} local includes · ${dialect.includedBuiltins.length} pinned built-ins confirmed${SERVER_MODE ? ' · server upload only with Save current run' : ''}`;
     $('clear-custom-dialect').disabled = false;
     if (state.bytes) {
       output.textContent = 'Rechecking the current capture with the C/Wasm parser and this dialect…';
@@ -561,7 +567,7 @@ function clearCustomDialect() {
   state.parser?.setCustomExtras(new Uint32Array());
   $('custom-dialect-name').textContent = 'No custom dialect loaded. Maximum 1 MiB per file, 4 MiB combined; 512 custom messages.';
   $('clear-custom-dialect').disabled = true;
-  $('custom-dialect-status').textContent = 'Cleared from this tab. Definitions remain included in existing server runs.';
+  $('custom-dialect-status').textContent = `Cleared from this tab.${SERVER_MODE ? ' Definitions remain included in existing server runs.' : ''}`;
   if (state.bytes) run(state.bytes, state.name, state.isSample).then(ok => { if (ok) $('custom-dialect-status').textContent = 'Capture rechecked with the pinned common/ArduPilotMega definitions only.'; });
 }
 
