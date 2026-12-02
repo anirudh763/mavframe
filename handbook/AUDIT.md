@@ -97,8 +97,42 @@ Persona notes:
 
 ### Ranked: what is still inconvenient
 
-1. At 390 px the frame table scrolls sideways inside its region (scrollWidth 984 vs 356). A card or two-line row
-   layout for phones is the next step.
+1. ~~At 390 px the frame table scrolls sideways inside its region.~~ Fixed in the third pass.
 2. No filter expressions (`msg == GPS_RAW_INT && seq > 10`). One text box only.
 3. Gaps over 60 s in a real log are not counted in the duration, so a log with long pauses reads shorter than its
    wall-clock span; the jump count is shown next to it.
+
+## Third pass, production `main` at 5d26a84 against `feat/phone-first-results` (2026-12-02)
+
+Four personas walked https://mavframe.vercel.app through their real jobs with a Playwright script, then the same
+script ran against this branch behind a local server that applies `vercel.json`. The damaged log is the review's
+`damaged.tlog` (not committed); the phone is 390x844 with touch.
+
+| Persona and job | Production (before) | This branch (after) |
+|---|---|---|
+| Phone hobbyist: open a `.tlog`, read the result | summary starts at 765 px, below Custom message definitions, Live radio and Fuzz | **557 px**, right after the status; the tools follow the result |
+| Phone hobbyist: scan Anomalies | frame list 984 px wide in a 356 px region | **356 of 356**; Check, Message and Note, names break after `_` |
+| PX4 developer: type `33` in Filter rows | 11 rows, no reason given for the odd one | same 11 rows, and "33 matches rows with message id 33 (GLOBAL_POSITION_INT) or that start at byte offset 33." |
+| PX4 developer: Export JSON of the damaged log | 43 message types, 7 with zero valid frames | **36**, and the 7 under `rejected_only_message_ids` |
+| PX4 developer: two-record log, second time earlier | "no usable .tlog record timestamps" | "1 timestamp reversal: record times never move forward, so there is no duration" |
+| Keyboard user: filter help | input has no description | `aria-describedby="filter-note"` |
+| Maintainer: 9 routes, console, failed requests, server calls | 0 errors, 0 failed requests, 0 `/api` or health calls; CACHE -37 | same, CACHE -38 |
+
+Persona notes:
+
+- **Phone hobbyist.** "After I open my file, the numbers are the first thing I see. Anomalies no longer slides
+  sideways; tapping a row shows time, offset and sender in the detail."
+- **PX4 developer.** "The JSON's `messages` are now only types that really arrived; ids from failed checksums are
+  apart, which is what I would grep for. The `33` note explains the row at byte 33."
+- **Keyboard and screen-reader user.** "The filter's meaning is read with it. No human screen-reader session was run."
+- **Maintainer.** "No regressions in the walk; 0 server calls on the static host."
+
+### Logged, not fixed here
+
+1. Below 880 px of height (no analyzer layout), Tab needs 12 presses from Inspect frames to the first row: five
+   check chips, the Message menu, the filter and two issue buttons come first. A roving tab stop for the chips or a
+   "Skip to rows" link would cut it.
+2. The hash routes still title the Workbench screen "Capture" (`#/capture`, and `#/login` on a static host), while
+   `/workbench` says "Workbench". One name needs a route-wide rename and its tests.
+3. On phones, Time, Offset, Sys:Comp and Seq are only in the selected row's detail; a "More columns" disclosure could
+   bring them back on request.

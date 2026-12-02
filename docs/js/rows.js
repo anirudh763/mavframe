@@ -72,6 +72,14 @@ export function textMatcher(q) {
   return (row) => (messageName(row.msgid) || `id ${row.msgid}`).toLowerCase().includes(t);
 }
 
+// What a number in the filter matches, said plainly, so an odd row's reason is visible (AD-10). "" for other text.
+export function describeQuery(q) {
+  const t = String(q ?? "").trim().toLowerCase();
+  if (!/^(0x[0-9a-f]{1,8}|\d{1,10})$/.test(t)) return "";
+  const n = Number(t);
+  return `${t} matches rows with message id ${n}${messageName(n) ? ` (${messageName(n)})` : ""} or that start at byte offset ${n}.`;
+}
+
 // Positions of the rows that pass a filter. check: all | valid | crc | unsupported | issues; msg: id or null;
 // q: text filter (textMatcher). The unfiltered list of a large capture is not materialised.
 export function filterRows(r, check = "all", msg = null, q = null) {

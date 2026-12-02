@@ -418,3 +418,14 @@ body.hosted-path.analyzer-mode .workspace-header { min-height: 0; height: 0; pad
 /* Phones: keep the first frame rows in the first screen on every Workbench tab (AD-10). */
 /* The anomaly note repeats the gap assumptions shown with the capture summary; phones show rows instead. */
 @media (max-width: 599.98px) { .counts { font-size: .875rem; gap: 0 12px; } #product-note { display: none; } }
+/* The plain-language reading of a numeric filter sits on its own line under the filters. */
+.filter-note { flex-basis: 100%; margin: 0; }
+/* Phones: the frame list fits the screen. Time, Offset, Sys:Comp and Seq are hidden here; the selected row's detail
+   shows them, and the full table returns at 600 px and wider. Names break after an underscore; notes wrap at spaces. */
+@media (max-width: 599.98px) {
+  #frame-table th:nth-child(n+3):nth-child(-n+6), #frame-table td:nth-child(n+3):nth-child(-n+6) { display: none; }
+  #frame-table { width: 100%; table-layout: fixed; }
+  #frame-table th, #frame-table td { padding-left: 4px; padding-right: 4px; white-space: normal; overflow-wrap: break-word; }
+  #frame-table th:nth-child(1) { width: 27%; }
+  #frame-table th:nth-child(2) { width: 41%; }
+}

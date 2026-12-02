@@ -64,7 +64,7 @@ capture command bar and linked packet bench determine composition, palette and t
 | Route | Screen |
 |---|---|
 | `#/capture` | Open a file or the engineering sample; summary and message types |
-| `#/frames?check=&msg=&q=&page=` | Timeline, filters and frame list; analyzer when it fits. `q` matches message name, `sys:comp`, or a number (decimal or `0x` hex) as a message id or byte offset. Next/Previous issue stay inside the filter |
+| `#/frames?check=&msg=&q=&page=` | Timeline, filters and frame list; analyzer when it fits. `q` matches message name, `sys:comp`, or a number (decimal or `0x` hex) as a message id or byte offset. Next/Previous issue stay inside the filter. A numeric `q` is explained under the filters. Below 600 px the list shows Check, Message and Note |
 | `#/frames/<index>?tab=&f=` | Selected frame in the wide analyzer; contextual Details otherwise |
 | `#/help` | Format help |
 | other `#/` paths | Not found, with Capture link |

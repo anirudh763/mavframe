@@ -3,7 +3,7 @@
 // C parser in WebAssembly), rows.js and anatomy.js; this file only renders.
 // Everything taken from a capture is inserted with textContent.
 import { loadParser, analyze, recordClock, MAX_RECORD_STEP_US, MAX_CAPTURE_BYTES } from "./core.js";
-import { rowIndex, rowInfo, filterRows, issuePositions, CANDIDATE_KINDS } from "./rows.js";
+import { rowIndex, rowInfo, filterRows, issuePositions, describeQuery, CANDIDATE_KINDS } from "./rows.js";
 import { anatomy, hexN, msgLabel } from "./anatomy.js";
 import { buildFinding, MAVFRAME_VERSION } from "./finding.js";
 import { buildCaptureReport, reportCsv, reportMarkdown } from "./capture-report.js";
@@ -134,6 +134,12 @@ function clockText() {
   if (!reversals && !jumps) return "";
   const parts = [reversals ? `${fmt(reversals)} timestamp reversal${reversals === 1 ? "" : "s"}` : "", jumps ? `${fmt(jumps)} jump${jumps === 1 ? "" : "s"} over ${MAX_RECORD_STEP_US / 1e6} s` : ""].filter(Boolean);
   return `${parts.join(" and ")} not counted; record-order time, not flight time`;
+}
+// Why a capture has no time axis, naming reversals when they are the cause.
+function noTimeText(r) {
+  if (r.format !== "tlog") return "raw streams carry no timestamps";
+  const n = r.timestampReversals;
+  return n ? `${fmt(n)} timestamp reversal${n === 1 ? "" : "s"}: record times never move forward, so there is no duration` : "no usable .tlog record timestamps";
 }
 // Row time in seconds on that clock; a rejected candidate takes the time of the valid frame before it.
 function rowTime(info) {
@@ -865,9 +871,9 @@ function renderCapture() {
   set("m-unsupported", fmt(r.unsupported), "unknown message id: not checked, not counted as corrupt");
   set("m-rejects", fmt(r.rejects), r.timestampArtifacts ? `incompat flags; ${fmt(r.timestampArtifacts)} 0xFD bytes inside timestamps ignored` : "unsupported incompat flags");
   set("m-duration", timeMode() ? `${spanS()} s` : "n/a",
-    !timeMode() ? (r.format === "tlog" ? "no usable .tlog record timestamps" : "raw streams carry no timestamps")
+    !timeMode() ? noTimeText(r)
       : clockText() || new Date(r.firstTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC",
-    clockText() ? "warn" : "");
+    clockText() || (!timeMode() && r.timestampReversals) ? "warn" : "");
   $("view-frames").textContent = `Inspect ${fmt(rowIndex(r).length)} frames`;
   renderMessages();
 }
@@ -953,6 +959,7 @@ function renderFrames(route) {
   $("msg-filter").value = p.msg === null ? "" : String(p.msg);
   // Sync the box only when the URL's filter changed (Back, Forward, links), so unsent typing is kept.
   if ($("frame-filter").dataset.q !== (p.q || "")) $("frame-filter").value = $("frame-filter").dataset.q = p.q || "";
+  $("filter-note").textContent = describeQuery(p.q); $("filter-note").hidden = !$("filter-note").textContent;
   $("clear-filters").hidden = p.check === "all" && p.msg === null && !p.q;
 
   const rows = currentRows(p);
@@ -992,7 +999,9 @@ function renderList(rows, page, sel, p) {
     const info = rowInfo(r, idx.at(pos));
     const isSel = pos === sel;
     const link = el("a", { href: buildHash("details", { ...p, index: pos, tab: p.tab, f: null }), "aria-current": isSel ? "true" : null,
-      "data-pos": pos, onkeydown: onRowKey, onclick: () => { if (WIDE.matches) state.keepFocusNext = true; } }, msgLabel(info.msgid));
+      "data-pos": pos, onkeydown: onRowKey, onclick: () => { if (WIDE.matches) state.keepFocusNext = true; } },
+      // A narrow screen may break a long name after an underscore (GLOBAL_POSITION_ / INT), never mid-word.
+      ...msgLabel(info.msgid).split(/(?<=_)/).flatMap((part, i) => (i ? [el("wbr"), part] : [part])));
     const note = noteText(info);
     trs.push(el("tr", { class: isSel ? "selected" : null, "data-off": info.off, "data-pos": pos, "aria-rowindex": k + 2 },
       el("td", { class: "check" }, el("span", { class: `check-${info.check}`, text: CHECK_TEXT[info.check] })),
@@ -1147,7 +1156,7 @@ function renderTimeline(sel) {
   $("timeline-desc").textContent = `Timeline over ${span}: ${fmt(r.validFrames)} valid frames, ${fmt(r.crcErrors)} CRC failures, ${fmt(r.unsupported)} unsupported message ids, ` +
     `${fmt(r.gaps)} sequence gaps, ${fmt(r.duplicates + r.reorders)} duplicate or out-of-order sequence numbers. Use Previous issue and Next issue to step through them.`;
   $("axis-start").textContent = timeMode() ? "0 s" : "0";
-  $("axis-unit").textContent = !timeMode() ? "frame index (no usable record timestamps)" : clockText() ? `untrusted .tlog record time since first frame; ${clockText()}` : "untrusted .tlog record time since first frame";
+  $("axis-unit").textContent = !timeMode() ? `frame index (${noTimeText(r)})` : clockText() ? `untrusted .tlog record time since first frame; ${clockText()}` : "untrusted .tlog record time since first frame";
   $("axis-end").textContent = timeMode() ? `${spanS()} s` : fmt(r.validFrames);
   const health = buildLinkHealthTimeline(r);
   $("link-health-axis").textContent = `Axis: ${health.axis}. Rates are valid parser frames per interval, not a radio arrival-rate measurement.`;
