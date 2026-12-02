@@ -164,12 +164,12 @@
       <p id="product-note" class="muted small" hidden></p>
       <details id="scenario-drawer" class="scenario-drawer" hidden><summary>Sample scenarios</summary></details>
       <section id="scenario-panel" class="box scenario-panel" aria-labelledby="scenario-title" hidden>
-        <h2 id="scenario-title">Try a packet scenario</h2>
+        <h2 id="scenario-title" class="sr-only">Sample scenarios</h2>
         <p>Decode MAVLink telemetry and review checksum errors or unusual changes.</p>
         <div class="toolbar">
           <span class="field"><label for="scenario-select">Synthetic scenario</label><select id="scenario-select"></select></span>
-          <button type="button" id="run-scenario" class="btn primary">Run Interactive Demo</button>
-          <button type="button" id="reset-scenario" class="btn">Reset demo</button>
+          <button type="button" id="run-scenario" class="btn primary">Run sample</button>
+          <button type="button" id="reset-scenario" class="btn">Reset sample</button>
         </div>
         <p id="scenario-preview" class="muted small"></p>
         <p id="scenario-status" role="status" aria-live="polite"></p>

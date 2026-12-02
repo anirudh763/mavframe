@@ -1,0 +1,252 @@
+// Capture-first Workbench (AD-8 to AD-11, AD-5) and the edge cases from the
+// 2026-12-02 review: the user's capture before demos, one current tab, the frame
+// list as the primary pane with a text filter, labelled timestamp reversals,
+// no server views on a static host, and no rejected-only message types.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium, startServer, DOCS, waitParsed, axeViolations } from "./browser.mjs";
+import { loadParser, analyze } from "../../docs/js/core.js";
+
+let server, base, browser, reversed, noise;
+before(async () => {
+  ({ server, base } = await startServer());
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
+  // A real .tlog with one record time moved earlier: one timestamp reversal.
+  const sample = new Uint8Array(fs.readFileSync(path.join(DOCS, "sample/sample-flight.tlog")));
+  const r = await analyze(sample, { parser: await loadParser(fs.readFileSync(path.join(DOCS, "mavframe.wasm"))) });
+  reversed = Buffer.from(sample);
+  const at = (i) => r.frames.off[i] - 8;
+  reversed.copy(reversed, at(40), at(10), at(10) + 8);
+  // Deterministic random bytes (not MAVLink).
+  noise = Buffer.alloc(4096); let s = 12345;
+  for (let i = 0; i < noise.length; i++) { s = (s * 1103515245 + 12345) >>> 0; noise[i] = s >>> 24; }
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+async function page(width = 1440, height = 900, opts = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", ...opts });
+  const p = await context.newPage();
+  p.requests = []; p.errors = [];
+  p.on("request", (q) => p.requests.push(new URL(q.url()).pathname));
+  p.on("pageerror", (e) => p.errors.push(String(e)));
+  return { context, p };
+}
+const parserReady = (p) => p.waitForFunction(() => /Parser ready|loaded\./.test(document.querySelector("#status")?.textContent || ""));
+const statusIs = (p, re) => p.waitForFunction((s) => new RegExp(s).test(document.querySelector("#status").textContent), re.source);
+async function demo(p) {
+  await p.goto(base); await parserReady(p);
+  await p.locator("#overview-demo").click(); await waitParsed(p, "sample-flight.tlog");
+  await p.waitForFunction(() => document.querySelector("#frame-table tr.selected") || /\/frames\/\d+|row=/.test(location.href));
+}
+const listFacts = (p) => p.evaluate(() => {
+  const w = document.querySelector("#frame-region"); const r = w.getBoundingClientRect();
+  const inView = (x) => x.bottom > r.top + 4 && x.top < Math.min(r.bottom, innerHeight) - 4;
+  const sel = document.querySelector("#frame-table tr.selected")?.getBoundingClientRect();
+  return { rows: [...document.querySelectorAll("#frame-table tbody tr")].filter((tr) => inView(tr.getBoundingClientRect())).length,
+    scrollW: w.scrollWidth, clientW: w.clientWidth, selVisible: !!sel && sel.top >= r.top - 1 && sel.bottom <= Math.min(r.bottom, innerHeight) + 1 };
+});
+
+test("F1/AD-8: the user's capture comes before the sample scenarios, which sit closed in one disclosure", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "workbench"); await parserReady(p);
+  await p.locator("#file").setInputFiles(path.join(DOCS, "sample/sample-flight.tlog"));
+  await waitParsed(p, "sample-flight.tlog");
+  const headings = await p.evaluate(() => [...document.querySelectorAll("#screen-capture h1, #screen-capture h2, #screen-capture summary")]
+    .filter((h) => h.getClientRects().length).map((h) => h.textContent.trim()));
+  assert.equal(headings[0], "Workbench");
+  assert.ok(!headings.slice(0, 3).includes("Try a packet scenario"), headings.join(" | "));
+  assert.equal(await p.locator("#scenario-drawer").evaluate((d) => d.open), false);
+  assert.equal(await p.evaluate(() => !!(document.querySelector("#capture-result").compareDocumentPosition(document.querySelector("#scenario-drawer")) & Node.DOCUMENT_POSITION_FOLLOWING)), true);
+  for (const tab of ["Anomalies", "Packet bytes", "Frames"]) {
+    await p.locator(".product-nav a", { hasText: tab }).click();
+    await p.waitForFunction((t) => document.querySelector('.product-nav [aria-current="page"]')?.textContent === t, tab);
+    assert.deepEqual(await p.locator('.product-nav [aria-current="page"]').allTextContents(), [tab], `${tab}: one current tab (AD-9)`);
+    assert.equal(await p.locator("#scenario-drawer").evaluate((d) => d.open), false, tab);
+  }
+  await context.close();
+});
+
+test("F1/AD-8: random bytes get advice about the file, not about a demo scenario", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "workbench"); await parserReady(p);
+  await p.locator("#scenario-drawer > summary").click();
+  await p.locator("#scenario-select").selectOption("crc"); await p.locator("#run-scenario").click();
+  await statusIs(p, /scenario-crc\.tlog/);
+  await p.locator("#file").setInputFiles({ name: "noise.bin", mimeType: "application/octet-stream", buffer: noise });
+  await statusIs(p, /noise\.bin/);
+  const status = await p.locator("#status").textContent();
+  assert.doesNotMatch(status, /Normal heartbeat|original capture/);
+  assert.match(status, /No valid MAVLink frames in noise\.bin/);
+  assert.doesNotMatch(await p.locator("#scenario-telemetry").textContent(), /Normal heartbeat/);
+  await context.close();
+});
+
+test("F3/AD-11: a .tlog with one timestamp reversal keeps time, duration and rates, labelled", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "workbench"); await parserReady(p);
+  await p.locator("#file").setInputFiles({ name: "reversed.tlog", mimeType: "application/octet-stream", buffer: reversed });
+  await waitParsed(p, "reversed.tlog");
+  const duration = await p.locator("#m-duration").innerText();
+  assert.doesNotMatch(duration, /n\/a|raw stream/);
+  assert.match(duration, /1 timestamp reversal/);
+  const rates = await p.evaluate(() => [...document.querySelectorAll("#msg-table tbody td:nth-child(4)")].map((t) => t.textContent));
+  assert.ok(rates.some((x) => /\d/.test(x)), rates.join(","));
+  assert.match(await p.locator("#msg-rates-note").innerText(), /1 timestamp reversal/);
+  await p.locator("#view-frames").click();
+  assert.match(await p.locator("#frame-table tbody tr").first().locator("td").nth(2).textContent(), /^\d+\.\d{3}$/);
+  await context.close();
+});
+
+test("F2/AD-10: at 1440x900 the frame list shows many rows, every column and the selected row", async () => {
+  const { context, p } = await page(1440, 900);
+  await demo(p);
+  const f = await listFacts(p);
+  assert.ok(f.rows >= 12, `rows in view ${f.rows}`);
+  assert.ok(f.scrollW <= f.clientW + 1, `scrollWidth ${f.scrollW} > ${f.clientW}`);
+  assert.equal(f.selVisible, true);
+  await context.close();
+});
+
+test("F2/AD-10: clicking anywhere on a row selects it; Arrow keys move the selection", async () => {
+  const { context, p } = await page(1440, 900);
+  await demo(p);
+  const row = p.locator("#frame-table tbody tr:not(.selected)").nth(2);
+  const pos = await row.getAttribute("data-pos");
+  await row.locator("td").nth(3).click();
+  await p.waitForFunction((x) => document.querySelector("#frame-table tr.selected")?.dataset.pos === x, pos);
+  await p.keyboard.press("ArrowDown");
+  await p.waitForFunction((x) => Number(document.querySelector("#frame-table tr.selected")?.dataset.pos) > Number(x), pos);
+  await context.close();
+});
+
+test("F2/AD-10: the text filter matches name, sys:comp and offset, survives reload and Back", async () => {
+  const { context, p } = await page(1440, 900);
+  await p.goto(base + "#/frames"); await waitParsed(p, "sample-flight.tlog");
+  const filter = p.getByLabel("Filter rows");
+  await filter.fill("heartbeat"); await filter.press("Enter");
+  await p.waitForFunction(() => new URLSearchParams(location.hash.split("?")[1]).get("q") === "heartbeat");
+  const names = await p.locator("#frame-table tbody td.msg").allTextContents();
+  assert.ok(names.length > 0 && names.every((n) => n === "HEARTBEAT"), names.slice(0, 5).join(","));
+  await p.reload(); await waitParsed(p, "sample-flight.tlog");
+  assert.equal(await p.getByLabel("Filter rows").inputValue(), "heartbeat");
+  assert.ok((await p.locator("#frame-table tbody td.msg").allTextContents()).every((n) => n === "HEARTBEAT"));
+  await p.getByLabel("Filter rows").fill("255:0"); await p.getByLabel("Filter rows").press("Enter");
+  await p.waitForFunction(() => /q=255%3A0/.test(location.hash));
+  const senders = await p.locator("#frame-table tbody td:nth-child(5)").allTextContents();
+  assert.ok(senders.every((x) => x === "255:0"), senders.join(","));
+  const off = await p.locator("#frame-table tbody td:nth-child(4)").first().textContent();
+  await p.getByLabel("Filter rows").fill(off); await p.getByLabel("Filter rows").press("Enter");
+  await p.waitForFunction((o) => [...document.querySelectorAll("#frame-table tbody td:nth-child(4)")].map((t) => t.textContent).join() === o, off);
+  await p.getByLabel("Filter rows").fill("no-such-thing"); await p.getByLabel("Filter rows").press("Enter");
+  await p.waitForFunction(() => /No rows match/.test(document.querySelector("#frame-table tbody").textContent));
+  await p.goBack();
+  await p.waitForFunction(() => document.querySelector("#frame-filter").value !== "no-such-thing");
+  await context.close();
+});
+
+test("F4/AD-5: on a static host, server views fall back to Workbench without health or API requests", async () => {
+  const { context, p } = await page();
+  for (const route of ["settings", "system", "reports"]) {
+    p.requests.length = 0;
+    await p.goto(base + route); await parserReady(p);
+    assert.equal(new URL(p.url()).pathname, "/workbench", route);
+    assert.equal(await p.locator("h1:visible").textContent(), "Workbench", route);
+    await p.waitForTimeout(300);
+    assert.deepEqual(p.requests.filter((x) => /^\/(api\/|healthz|readyz|metrics)/.test(x)), [], route);
+    assert.doesNotMatch(await p.locator("body").innerText(), /this server/i, route);
+  }
+  await context.close();
+});
+
+test("F5: rejected-only candidates are not message types or Message filter options", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "workbench"); await parserReady(p);
+  await p.locator("#file").setInputFiles({ name: "noise.bin", mimeType: "application/octet-stream", buffer: noise });
+  await statusIs(p, /noise\.bin/);
+  const counts = await p.evaluate(() => [...document.querySelectorAll("#msg-table tbody tr")].map((tr) => tr.children[2]?.textContent));
+  assert.ok(!counts.includes("0"), counts.join(","));
+  assert.deepEqual(await p.locator("#msg-filter option").allTextContents(), ["All messages"]);
+  assert.match(await p.locator("#m-crc").innerText(), /\d/);
+  await context.close();
+});
+
+test("F8/F9: no filler tile or demo label; the frame table has a caption and a total row count", async () => {
+  const { context, p } = await page();
+  await p.goto(base); await parserReady(p);
+  assert.doesNotMatch(await p.locator("#overview-values").innerText(), /Parser/);
+  await demo(p);
+  assert.notEqual((await p.locator("#run-scenario").textContent()).trim(), "Run Interactive Demo");
+  assert.match(await p.locator("#frame-table caption").textContent(), /\S/);
+  const total = Number(await p.locator("#frame-table").getAttribute("aria-rowcount"));
+  assert.ok(total > 100, `aria-rowcount ${total}`);
+  assert.ok(Number(await p.locator("#frame-table tbody tr").first().getAttribute("aria-rowindex")) >= 2);
+  await context.close();
+});
+
+test("edge: empty and over-limit files are refused with a reason and keep the previous capture", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "#/capture"); await waitParsed(p, "sample-flight.tlog");
+  await p.locator("#file").setInputFiles({ name: "empty.tlog", mimeType: "application/octet-stream", buffer: Buffer.alloc(0) });
+  await statusIs(p, /empty\.tlog is empty \(0 bytes\)/);
+  // A 257 MiB file built in the page from one shared 1 MiB chunk.
+  await p.evaluate(() => {
+    const chunk = new Uint8Array(1 << 20); const file = new File(Array(257).fill(chunk), "huge.tlog");
+    const dt = new DataTransfer(); dt.items.add(file); const input = document.querySelector("#file");
+    input.files = dt.files; input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await statusIs(p, /huge\.tlog is 257 MB; browser limit is 256 MB/);
+  assert.match(await p.locator("#source").innerText(), /sample-flight\.tlog/);
+  await context.close();
+});
+
+test("edge: unknown paths, unknown hashes and old links land on a defined view", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "#/no-such-view"); await parserReady(p);
+  assert.equal(await p.locator("h1:visible").textContent(), "Not found");
+  await p.goto(base + "#view=issues&msg=30"); await waitParsed(p, "sample-flight.tlog");
+  await p.waitForFunction(() => location.hash.startsWith("#/frames"));
+  assert.match(p.url(), /check=issues/);
+  await p.goto(base + "#/frames/999999999"); await waitParsed(p, "sample-flight.tlog");
+  assert.ok((await p.locator("h1:visible").textContent()).length > 0);
+  assert.equal((await p.request.get(base + "no-such-page")).status(), 404);
+  await context.close();
+});
+
+test("edge: Back, Forward and reload mid-flow keep the capture and the view", async () => {
+  const { context, p } = await page(1440, 900);
+  await demo(p);
+  const selected = await p.locator("#frame-table tr.selected").getAttribute("data-pos");
+  await p.locator(".product-nav a", { hasText: "Anomalies" }).click();
+  await p.waitForURL(/\/anomalies/);
+  await p.goBack(); await p.waitForURL(/\/workbench|#\/frames/);
+  assert.equal(await p.locator("#status").textContent(), "sample-flight.tlog loaded.");
+  await p.goForward(); await p.waitForURL(/\/anomalies/);
+  await p.reload(); await parserReady(p);
+  assert.equal(await p.locator('.product-nav [aria-current="page"]').textContent(), "Anomalies");
+  assert.ok(selected !== null);
+  await context.close();
+});
+
+test("edge: 320 px dark mode with reduced motion: no overflow, no axe violations, rows in the first two screens", async () => {
+  const { context, p } = await page(320, 700, { colorScheme: "dark", reducedMotion: "reduce" });
+  await p.goto(base + "#/frames"); await waitParsed(p, "sample-flight.tlog");
+  await p.evaluate(() => { if (document.documentElement.dataset.theme !== "dark") document.querySelector("#theme-toggle").click(); });
+  assert.ok(await p.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth + 1));
+  assert.deepEqual((await axeViolations(p)).violations, []);
+  const top = await p.locator("#frame-table tbody tr").first().evaluate((tr) => tr.getBoundingClientRect().top + scrollY);
+  assert.ok(top < 2 * 700, `first row at ${top}px`);
+  assert.equal(await p.evaluate(() => document.getAnimations().length), 0);
+  await context.close();
+});
+
+test("edge: keyboard only reaches the filter and the rows from the Frames heading", async () => {
+  const { context, p } = await page(1440, 900);
+  await p.goto(base + "#/frames"); await waitParsed(p, "sample-flight.tlog");
+  await p.locator("#h-frames").focus();
+  let n = 0;
+  for (; n < 25 && !(await p.evaluate(() => !!document.activeElement.closest("#frame-table"))); n++) await p.keyboard.press("Tab");
+  assert.ok(n < 25, `Tab presses to the first row: ${n}`);
+  await context.close();
+});

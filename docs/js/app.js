@@ -397,7 +397,7 @@ function render({ keepFocus = false } = {}) {
     if (link.closest('.canonical-nav') && link.dataset.canonical === primary) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   document.querySelector('.product-nav').hidden = primary !== 'workbench';
-  for (const link of document.querySelectorAll('[data-context]')) { if (link.dataset.context === (screen === 'details' ? 'frames' : screen)) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); }
+  for (const link of document.querySelectorAll('[data-context]')) { if (!route.product && link.dataset.context === (screen === 'details' ? 'frames' : screen)) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); }
   const reportControls = document.querySelector('.capture-exports');
   (screen === 'reports' ? $('reports-exports') : document.querySelector('.capture-toolbar')).append(reportControls);
   $('reports-current').textContent = state.result ? `${state.name} · ${fmt(state.result.validFrames)} valid frames · ${fmt(state.result.crcErrors)} CRC failures` : 'Load a capture in Workbench to export a report.';
@@ -579,12 +579,11 @@ function renderScenario(route, screen) {
   document.body.classList.remove('scenario-expanded');
   if (panel.hidden) return;
   const requested = route.params?.scenario;
-  if (!route.product && screen !== 'capture') {
-    drawer.hidden = false;
-    if (panel.parentElement !== drawer) { drawer.append(panel); drawer.open = !!(state.scenarioId || requested); }
-    $(SCREENS[screen]).querySelector('h1').after(drawer);
-    document.body.classList.toggle('scenario-expanded', drawer.open);
-  } else $(SCREENS[screen]).querySelector('h1').after(panel);
+  // AD-8: the user's capture comes first; samples sit in one disclosure after it, closed unless a sample is in use.
+  drawer.hidden = false;
+  if (panel.parentElement !== drawer) { drawer.append(panel); drawer.open = !!(state.scenarioId || requested); }
+  if (drawer.parentElement !== $(SCREENS[screen])) $(SCREENS[screen]).append(drawer);
+  document.body.classList.toggle('scenario-expanded', drawer.open);
   const selected = scenarioById(requested) || scenarioById(state.scenarioId) || SCENARIOS[0];
   $('scenario-select').value = selected.id;
   $('scenario-preview').textContent = selected.preview;
@@ -604,7 +603,7 @@ function renderScenario(route, screen) {
   $('scenario-telemetry').replaceChildren(...telemetry.map(reading => el('section', { class: 'scenario-reading', 'aria-label': `${reading.name}, ${reading.source}` },
     el('h4', { text: reading.name }), el('p', { class: 'muted small', text: `${reading.source}${Number.isFinite(reading.timestamp) ? ' · ' + new Date(reading.timestamp / 1000).toISOString() : ''}` }),
     el('dl', {}, ...reading.values.flatMap(([name, value]) => [el('dt', { text: name }), el('dd', { text: value })])))));
-  if (!telemetry.length) $('scenario-telemetry').append(el('p', { text: result.crcErrors ? 'No accepted telemetry in this capture. CRC mismatch means the received checksum differs from the C/Wasm calculation. Retry with Normal heartbeat or load the original capture.' : 'No supported heartbeat, GPS, position or command readings in the retained frames. Inspect the frame list for other message types.' }));
+  if (!telemetry.length) $('scenario-telemetry').append(el('p', { text: result.crcErrors ? `No accepted telemetry in this capture. CRC mismatch means the received checksum differs from the C/Wasm calculation.${state.isSample ? ' Run Normal heartbeat to compare.' : ''}` : 'No supported heartbeat, GPS, position or command readings in the retained frames. Inspect the frame list for other message types.' }));
   $('scenario-findings').replaceChildren(...(findings.length ? findings.map(finding => el('li', { text: finding.text })) : [el('li', { text: 'No contextual threshold observations in the retained supported telemetry. This does not establish flight safety or authenticity.' })]));
   if (limited) $('scenario-findings').append(el('li', { text: 'Context review limited to the first 10,000 retained CRC-valid frames.' }));
   const q = new URLSearchParams();
@@ -652,7 +651,7 @@ async function loadScenario(id, writeURL = true) {
     markQuickStep(0);
     render({ keepFocus: true });
   } catch (error) {
-    if (current()) $('scenario-status').textContent = `Could not run the scenario: ${error.name === 'TimeoutError' ? 'sample download timed out' : error.message}. Retry Run Interactive Demo, or choose another sample. Previous capture retained.`;
+    if (current()) $('scenario-status').textContent = `Could not run the scenario: ${error.name === 'TimeoutError' ? 'sample download timed out' : error.message}. Retry Run sample, or choose another sample. Previous capture retained.`;
   } finally {
     if (current() && scenarioAttempt === id) setBusy(false);
     if (current() && document.activeElement === document.body) $('run-scenario').focus();
@@ -716,9 +715,12 @@ async function run(bytes, name, isSample) {
     state.savedReport = { schema: report.schema, tool, source, settings, clock, summary, native_counters, retention, assumptions };
     fillMessageFilter();
     if (result.validFrames === 0) {
-      setStatus(result.crcErrors ? `${name}: ${fmt(result.crcErrors)} CRC failures. Received checksums differ from the C/Wasm calculation. Choose Normal heartbeat to compare, or load the original capture.` : `No supported MAVLink frames found in ${name}: ${fmt(result.skippedBytes)} of ${fmt(bytes.length)} bytes skipped` +
+      // AD-8: scenario advice only for a sample; a user's file gets advice about the file.
+      setStatus(isSample && result.crcErrors ? `${name}: ${fmt(result.crcErrors)} CRC failures. Received checksums differ from the C/Wasm calculation. Choose Normal heartbeat to compare.` :
+        `No valid MAVLink frames in ${name}: ${fmt(result.skippedBytes)} of ${fmt(bytes.length)} bytes skipped` +
+        (result.crcErrors ? `, ${fmt(result.crcErrors)} candidates failed CRC` : "") +
         (result.unsupported ? `, ${fmt(result.unsupported)} candidates with message ids outside the pinned dialects` : "") +
-        ". Open a .tlog or raw MAVLink v1/v2 capture.", true);
+        ". Check the Format setting, or open a .tlog or raw MAVLink v1/v2 capture.", true);
     } else {
       setStatus(`${name} loaded.`);
     }

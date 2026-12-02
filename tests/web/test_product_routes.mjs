@@ -111,6 +111,7 @@ for (const width of [320,375,768,1024,1440]) {
 test('anomaly All filter is explicit and missing API/assets remain 404', async () => {
   const page = await browser.newPage({serviceWorkers:'block'});
   await page.goto(base + 'anomalies');
+  await page.locator('#scenario-drawer > summary').click(); // AD-8: closed until opened
   await page.locator('#scenario-select').selectOption('crc');
   await page.locator('#run-scenario').click();
   await page.waitForSelector('#frame-table tbody a');

@@ -32,6 +32,9 @@ test('Pages prefix: normal, CRC, inspect, reset and fresh copied GPS use real Wa
   page.on('requestfailed', request => failures.push(request.url()));
   await page.goto(base + '#/capture');
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'sample-flight.tlog loaded.');
+  // AD-8: samples sit in a closed disclosure after the user's capture.
+  assert.equal(await page.locator('#scenario-drawer').evaluate(d => d.open), false);
+  await page.locator('#scenario-drawer > summary').click();
   assert.equal(await page.locator('#scenario-panel').isVisible(), true);
   await page.locator('#run-scenario').click(); await done(page);
   assert.match(await page.locator('#scenario-validation').innerText(), /2 CRC-valid frames; 0 CRC failures/);

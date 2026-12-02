@@ -226,8 +226,8 @@ body.analyzer-mode .workspace-header { min-height: 48px; height: auto; padding: 
 body.analyzer-mode .workspace-header .crumbs { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 body.analyzer-mode main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 8px; padding-bottom: 8px; }
 body.analyzer-mode #screen-frames { flex: 1; min-height: 0; display: grid; column-gap: 24px;
-  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
-  grid-template-areas: "h1 detail" "scenario detail" "counts detail" "timeline detail" "filters detail" "list detail"; }
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "h1 detail" "counts detail" "timeline detail" "filters detail" "list detail" "scenario detail"; }
 body.analyzer-mode #frames-body, body.analyzer-mode .analyzer { display: contents; }
 body.analyzer-mode #screen-frames > h1 { grid-area: h1; margin-bottom: 4px; }
 body.analyzer-mode #frames-empty { grid-area: counts; }
@@ -337,9 +337,8 @@ body:not(.product-mode) .product-nav { display:none; }
 .scenario-reading dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .scenario-reading dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .scenario-panel details { margin-top: 8px; }
-body:is(.product-mode, .scenario-expanded).analyzer-mode .app { height: auto; }
-body:is(.product-mode, .scenario-expanded).analyzer-mode #screen-frames { grid-template-rows: auto auto auto auto auto minmax(480px, 1fr); grid-template-areas: "h1 h1" "scenario scenario" "counts detail" "timeline detail" "filters detail" "list detail"; }
-body.product-mode.analyzer-mode .scenario-panel { grid-area: scenario; }
+body.scenario-expanded.analyzer-mode .app { height: auto; }
+body.scenario-expanded.analyzer-mode #screen-frames { grid-template-rows: auto auto auto auto minmax(480px, 1fr) auto; grid-template-areas: "h1 detail" "counts detail" "timeline detail" "filters detail" "list detail" "scenario scenario"; }
 .system-checks { padding:16px 24px; border-block:1px solid var(--divider); background:var(--surface); }
 .system-failure { color:var(--danger); }
 .system-metrics { padding:12px; }
