@@ -173,6 +173,7 @@ export async function analyze(bytes, opts = {}) {
   const off = new Growable(Uint32Array);
   const msgid = new Growable(Uint32Array);
   const ts = new Growable(Float64Array);
+  const clockT = new Growable(Float64Array), clock = clockStepper(); // AD-11 record-order clock, built here in chunks
   const hdr = new Growable(Uint8Array, 4096 * 5); // seq, sysid, compid, len, iflags
   const flen = new Growable(Uint16Array);
   let n = 0;
@@ -346,7 +347,8 @@ export async function analyze(bytes, opts = {}) {
       }
       const kept = n < maxFrames ? n : -1; // retained frame index, for recordClock rates
       if (n < maxFrames) {
-        off.ensure(n + 1); msgid.ensure(n + 1); ts.ensure(n + 1); flen.ensure(n + 1); hdr.ensure(5 * n + 5);
+        off.ensure(n + 1); msgid.ensure(n + 1); ts.ensure(n + 1); flen.ensure(n + 1); hdr.ensure(5 * n + 5); clockT.ensure(n + 1);
+        clock.add(n, t, clockT.a);
         off.a[n] = e.off; msgid.a[n] = e.msgid; ts.a[n] = t; flen.a[n] = e.flen;
         hdr.a.set([e.seq, e.sysid, e.compid, e.len, e.iflags], 5 * n);
         n++;
@@ -367,7 +369,10 @@ export async function analyze(bytes, opts = {}) {
           if (Number.isNaN(src.firstTs)) src.firstTs = t;
           src.lastTs = t;
         }
-        if (kept >= 0) for (const g of src ? [m, src] : [m]) { g.kept++; if (g.firstI < 0) g.firstI = kept; g.lastI = kept; }
+        if (kept >= 0) {
+          m.kept++; if (m.firstI < 0) m.firstI = kept; m.lastI = kept;
+          if (src) { src.kept++; if (src.firstI < 0) src.firstI = kept; src.lastI = kept; }
+        }
       }
     }
   }
@@ -408,7 +413,7 @@ export async function analyze(bytes, opts = {}) {
     m.sources = [...m.sources].sort((a, b) => a[0] - b[0]).map(([k, v]) =>
       ({ sysid: k >> 8, compid: k & 0xff, count: v.count, rateHz: rate(v.count, v.firstTs, v.lastTs), kept: v.kept, firstI: v.firstI, lastI: v.lastI }));
   }
-  return {
+  const result = {
     format,
     bytes,
     byteLength: bytes.length,
@@ -442,6 +447,8 @@ export async function analyze(bytes, opts = {}) {
     endTs,
     stats,
   };
+  attachClock(result, clockT.a.subarray(0, n), clock);
+  return result;
 }
 
 // Low-level: feed bytes to the wasm glue in the given read sizes (each at
@@ -493,26 +500,40 @@ export function frameAt(r, i) {
 // if the next record follows the old time instead, it was one corrupted record. Row times,
 // duration and rates all come from this clock, so they agree with each other.
 export const MAX_RECORD_STEP_US = 60e6;
-export function recordClock(r, maxStepUs = MAX_RECORD_STEP_US) {
-  if (r._clock) return r._clock;
-  const n = r.frameCount, { ts } = r.frames;
-  const t = new Float64Array(n).fill(NaN);
-  let clock = 0, ref = NaN, alt = NaN, jumps = 0, timed = 0;
-  const near = (x, from) => x - from >= 0 && x - from <= maxStepUs;
-  for (let i = 0; i < n; i++) {
-    const x = ts[i];
-    if (Number.isNaN(x)) continue;
-    if (Number.isNaN(ref)) ref = x;
-    else if (near(x, ref)) { clock += x - ref; ref = x; alt = NaN; }
-    else if (!Number.isNaN(alt) && near(x, alt)) { clock += x - alt; ref = x; alt = NaN; }
-    else { if (x > ref) jumps++; alt = x; }
-    t[i] = clock / 1e6; timed++;
-  }
+// One step of the clock per retained frame i with record time x; writes t[i] (seconds) and may move t[last] back.
+function clockStepper(maxStepUs = MAX_RECORD_STEP_US) {
+  let clock = 0, ref = NaN, alt = NaN, before = NaN, step = 0, last = -1;
+  const c = { jumps: 0, timed: 0, duration: 0 };
+  c.add = (i, x, t) => {
+    if (x !== x) { t[i] = NaN; return; } // NaN: no record time
+    const d = x - ref;
+    if (d >= 0 && d <= maxStepUs) { before = ref; step = d; last = i; clock += d; ref = x; alt = NaN; }
+    else if (ref !== ref) ref = x;
+    else if (d < 0 && x - before >= 0 && x - before <= maxStepUs) {
+      // The last record ran ahead by under maxStepUs and this one continues from before it: that record was the
+      // odd one, so its step is taken back and it sits at the earlier time.
+      clock -= step; t[last] = clock / 1e6; clock += x - before; ref = x; before = NaN; alt = NaN;
+    }
+    else if (x - alt >= 0 && x - alt <= maxStepUs) { clock += x - alt; ref = x; alt = NaN; before = NaN; }
+    else { if (d > 0) c.jumps++; alt = x; before = NaN; }
+    t[i] = clock / 1e6; c.timed++;
+  };
+  c.end = () => clock / 1e6;
+  return c;
+}
+function attachClock(r, t, c) {
   // Rate of a message or sender entry from analyze(): its timed retained frames over their span on this clock.
   const rate = (e) => (e && e.kept > 1 && t[e.lastI] > t[e.firstI] ? (e.kept - 1) / (t[e.lastI] - t[e.firstI]) : NaN);
-  const out = { t, timed, duration: clock / 1e6, jumps, rate };
+  const out = { t, timed: c.timed, duration: c.end(), jumps: c.jumps, rate };
   Object.defineProperty(r, "_clock", { value: out, enumerable: false, configurable: true });
   return out;
+}
+// analyze() builds the clock in its chunked loop; this rebuilds it for results made elsewhere (tests, old data).
+export function recordClock(r, maxStepUs = MAX_RECORD_STEP_US) {
+  if (r._clock) return r._clock;
+  const n = r.frameCount, t = new Float64Array(n), c = clockStepper(maxStepUs);
+  for (let i = 0; i < n; i++) c.add(i, r.frames.ts[i], t);
+  return attachClock(r, t, c);
 }
 
 const READERS = {

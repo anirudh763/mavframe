@@ -9,7 +9,7 @@ import path from "node:path";
 import { chromium, startServer, DOCS, waitParsed, axeViolations } from "./browser.mjs";
 import { loadParser, analyze } from "../../docs/js/core.js";
 
-let server, base, browser, reversed, outlier, noise, lastBefore, lastPlusDay, damaged;
+let server, base, browser, reversed, outlier, noise, lastBefore, lastPlusDay, damaged, skewed;
 before(async () => {
   ({ server, base } = await startServer());
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
@@ -29,6 +29,13 @@ before(async () => {
   // A damaged .tlog: one payload byte flipped in every 7th frame, so those frames fail CRC.
   damaged = Buffer.from(sample);
   for (let i = 3; i < r.frameCount; i += 7) damaged[r.frames.off[i] + 10] ^= 0x5a;
+  // The damaged log with its first half slowed 4x, so record time and byte position disagree.
+  skewed = Buffer.from(damaged);
+  const t0 = skewed.readBigUInt64BE(at(0)), half = Math.floor(r.frameCount / 2), th = skewed.readBigUInt64BE(at(half));
+  for (let i = 0; i < r.frameCount; i++) {
+    const t = skewed.readBigUInt64BE(at(i));
+    skewed.writeBigUInt64BE(i < half ? t0 + (t - t0) * 4n : t + (th - t0) * 3n, at(i));
+  }
   // Deterministic random bytes (not MAVLink).
   noise = Buffer.alloc(4096); let s = 12345;
   for (let i = 0; i < noise.length; i++) { s = (s * 1103515245 + 12345) >>> 0; noise[i] = s >>> 24; }
@@ -380,5 +387,35 @@ test("follow-ups: Note stays two lines, a text drag does not select a row, Next 
   await p.locator("#next-issue").click();
   await statusIs(p, /No issues match the current filter/);
   assert.match(p.url(), /q=no-such-thing/);
+  await context.close();
+});
+
+test("AD-8: Load sample after a URL scenario also ends the demo", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "workbench?scenario=crc"); await statusIs(p, /scenario-crc\.tlog/);
+  await p.waitForFunction(() => /Demo complete/.test(document.querySelector("#scenario-status").textContent));
+  await p.locator("#load-sample").click(); await waitParsed(p, "sample-flight.tlog");
+  assert.doesNotMatch(await p.locator("#scenario-status").textContent(), /Demo complete|Normal heartbeat/);
+  assert.equal(await p.locator("#format").inputValue(), "auto");
+  assert.equal(new URL(p.url()).searchParams.has("scenario"), false, p.url());
+  await context.close();
+});
+
+test("AD-11: a selected rejected candidate is marked on the timeline at its row time", async () => {
+  const { context, p } = await page(1440, 900);
+  await p.goto(base + "workbench"); await parserReady(p);
+  await p.locator("#file").setInputFiles({ name: "skewed.tlog", mimeType: "application/octet-stream", buffer: skewed });
+  await waitParsed(p, "skewed.tlog");
+  const duration = Number.parseFloat(await p.locator("#m-duration").innerText());
+  await p.locator("#view-frames").click();
+  await p.locator('.chip[data-check="crc"]').click();
+  await p.waitForFunction(() => /check=crc/.test(location.href));
+  const row = p.locator("#frame-table tbody tr").nth(20);
+  const t = Number(await row.locator("td").nth(2).textContent());
+  await row.locator("td").nth(3).click();
+  await p.waitForFunction(() => document.querySelector("#frame-table tr.selected") && document.querySelector("#timeline line.cursor"));
+  const { x, w } = await p.evaluate(() => ({ x: Number(document.querySelector("#timeline line.cursor").getAttribute("x1")), w: Number(document.querySelector("#timeline").getAttribute("viewBox").split(" ")[2]) }));
+  const expected = (t / duration) * (w - 8) + 4;
+  assert.ok(Math.abs(x - expected) <= 2, `cursor at ${x}, row time ${t} s of ${duration} s puts it at ${expected.toFixed(1)}`);
   await context.close();
 });

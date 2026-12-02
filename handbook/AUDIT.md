@@ -69,8 +69,8 @@ Same script and captures. Before and after screenshots: [handbook/assets/capture
 | Rows in the first screen on Anomalies at 390x844 | 0 | **2** |
 | Tabs marked current on Anomalies | 2 | **1** |
 | Random-bytes status | "Choose Normal heartbeat to compare" | "No supported MAVLink frames found in notmav.bin: ... Check the Format setting, or open a .tlog or raw MAVLink v1/v2 capture." |
-| Damaged `.tlog` duration | n/a, "no timestamps in raw streams" | **192.1 s**, "38 timestamp reversals and 15 jumps over 60 s not counted; record-order time, not flight time" (warning style) |
-| Damaged `.tlog` first five rates | n/a x 5 | 1.59, 2.21, 2.19, n/a, 58.53 Hz, on the same clock as the duration, with the same note |
+| Damaged `.tlog` duration | n/a, "no timestamps in raw streams" | **155.6 s** (its real first-to-last span), "38 timestamp reversals and 15 jumps over 60 s not counted; record-order time, not flight time" (warning style) |
+| Damaged `.tlog` first five rates | n/a x 5 | 1.97, 2.75, 2.74, n/a, 60.33 Hz, on the same clock as the duration, with the same note |
 | Message types with Count 0 | 7 | **0** |
 | `/settings`, `/system`, `/reports` on the static host | 4 x 404 each; "this server" copy | land on Workbench; **no** health or API requests; no server copy |
 | `#/login`, `#/signup`, `#/profile`, `#/saved` on the static host | local-profile shell | land on `#/capture`; server mode unchanged |
@@ -80,8 +80,8 @@ The second pass found one regression before release, now fixed: the first build 
 earliest to its latest record, and one corrupted record time made the duration 2,533,274,793 s. A first fix used the
 first and last records; Fable's review showed that still fails when the last record is 1 s before the first ("n/a")
 or 1 day after the rest ("86400.0 s", no warning). It now uses one record-order clock (AD-11: steps of 0 to 60 s
-count; reversals and larger jumps add nothing and are named), and tests pin both of those files and a record 31
-years ahead.
+count; reversals, larger jumps and single records that run ahead add nothing and are named), and tests pin both of
+those files and a record 31 years ahead.
 
 Persona notes:
 

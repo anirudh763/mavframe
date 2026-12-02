@@ -113,13 +113,17 @@ filter (`q` in the URL) matches message name, `sys:comp` or byte offset, combine
 Filtering is done by `filterRows` over parser output, never by re-parsing.
 
 **AD-11. Degraded timestamps are labelled, not dropped or stretched.**
-Binds: `core.js` (`recordClock`; `analyze` records each message's and sender's first and last retained frame), `app.js` (`timeMode`, Capture summary, message rates, row times, timeline),
+Binds: `core.js` (`analyze` builds the clock in its chunked loop and records each message's and sender's first and
+last retained frame; `recordClock` rebuilds it for results made elsewhere), `app.js` (`timeMode`, Capture summary, message rates, row times, timeline),
 `capture-report.js`, `link-health.js`. Prevents: one reversed `.tlog` record time turning every time and rate into
 "n/a", and one far-off record time stretching the duration and shrinking every rate. Rule: the UI measures `.tlog`
 time with one record-order clock over the retained frames. A record adds time only when it is 0 to 60 s after the
 last accepted record time; a reversal or a larger jump adds nothing. If the next record continues from the odd
 record, the log resumed there (the gap is not counted); if it continues from the old time, the odd record was a
-single corrupted value. Duration, row times, timeline positions and every message and sender rate come from this
+single corrupted value. A record that ran ahead by under 60 s and is followed by one continuing from before it is
+also a single corrupted value: its step is taken back. So on a log whose first and last records are sound, the
+duration is at most last minus first (on the review's damaged log it equals it, 155.6 s); it can exceed that only
+when the log really restarts from an earlier time and runs on, and the reversal count then says so. Duration, row times, timeline positions and every message and sender rate come from this
 clock, so a rate times the duration it covers matches the frame count. The duration names what it left out
 ("N timestamp reversals and M jumps over 60 s not counted; record-order time, not flight time") with a warning style,
 and the rates note repeats it. Time mode is off only when fewer than two retained frames carry a time or the clock

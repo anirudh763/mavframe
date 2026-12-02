@@ -687,7 +687,7 @@ async function loadScenario(id, writeURL = true) {
   }
 }
 
-// AD-8: the user's own file ends the demo: its Format choice comes back, and no demo status or ?scenario= remains.
+// AD-8: any other capture (own file, Load sample, bundled flight, saved input, serial tail) ends the demo: its Format choice comes back, and no demo status or ?scenario= remains.
 function leaveScenario() {
   if (formatBeforeScenario !== null) { $('format').value = formatBeforeScenario; formatBeforeScenario = null; }
   clearScenarioSelection();
@@ -744,7 +744,7 @@ async function run(bytes, name, isSample) {
     progress.value = 100;
     await yieldToBrowser();
     if (!current() || controller.signal.aborted) throw new DOMException("parsing cancelled", "AbortError");
-    const report = await buildCaptureReport({ result: { ...result }, bytes, fileName: name, isSample, summaryOnly: true, customDialectName: state.customDialectSources?.entryName || null });
+    const report = await buildCaptureReport({ result: Object.defineProperty({ ...result }, '_clock', { value: recordClock(result) }), bytes, fileName: name, isSample, summaryOnly: true, customDialectName: state.customDialectSources?.entryName || null });
     if (!current() || controller.signal.aborted) throw new DOMException('parsing cancelled', 'AbortError');
     Object.assign(state, { result, bytes, name, isSample, anatomy: null, rows: null, rowsKey: '' });
     const { tool, source, settings, clock, summary, native_counters, retention, assumptions } = report;
@@ -780,6 +780,7 @@ async function run(bytes, name, isSample) {
 // previous result's status is never shown while a new load is running.
 async function loadSample() {
   if (state.busy) return;
+  leaveScenario();
   const sessionNonce = getSession()?.nonce;
   const epoch = workspaceEpoch;
   const current = () => epoch === workspaceEpoch && sessionCurrent(sessionNonce);
@@ -1136,7 +1137,8 @@ function renderTimeline(sel) {
     const ref = rowIndex(r).at(sel);
     if (ref) {
       const info = rowInfo(r, ref);
-      const x = (xOf(info.ts, info.off, info.frame?.index ?? null) * (w - 8) + 4).toFixed(1);
+      const fi = info.frame ? info.frame.index : Math.min(info.issue.frame, r.frameCount) - 1; // a candidate sits after the frame before it
+      const x = (xOf(info.ts, info.off, fi >= 0 ? fi : 0) * (w - 8) + 4).toFixed(1);
       kids.push(svgEl("line", { class: "cursor", x1: x, x2: x, y1: 0, y2: h }));
     }
   }
@@ -1828,7 +1830,7 @@ async function inspectRealCapture() {
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!current()) return;
     if (bytes.length !== 5865472) throw new Error('The bundled sample size did not match its provenance record.');
-    $('format').value = 'auto';
+    leaveScenario(); $('format').value = 'auto';
     const accepted = await run(bytes, 'real-flight-redacted.tlog', false);
     if (!current()) return;
     if (!accepted) throw new Error('The sample could not be parsed. The C/Wasm parser status has the details.');
@@ -2243,6 +2245,7 @@ function wire() {
       if (!current()) return;
       if (state.busy) throw new Error('Finish or cancel the current parse before opening a saved input.');
       state.parser.setCustomExtras(dialect?.pairs || new Uint32Array()); state.customDialect = dialect; state.customDialectSources = sources;
+      leaveScenario();
       $('format').value = ['raw', 'tlog'].includes(saved.payload.source?.format) ? saved.payload.source.format : 'auto';
       navigate('/workbench');
       const ok = await run(bytes, String(saved.payload.source?.name || saved.title).slice(0, 200), !!saved.payload.source?.synthetic);
@@ -2333,7 +2336,7 @@ function wire() {
     },
     async inspectCapture(bytes, scope) {
       if (state.busy) throw new Error('Finish or cancel the current file analysis, then capture another serial tail.');
-      $('format').value = 'raw';
+      leaveScenario(); $('format').value = 'raw';
       if (await run(bytes, 'live-tail.raw', false)) {
         state.sourceScope = scope;
         state.original = { bytes, name: 'live-tail.raw', isSample: false };
