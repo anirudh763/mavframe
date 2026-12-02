@@ -1,4 +1,4 @@
-const CACHE = 'mavframe-workbench-2026-11-29-34';
+const CACHE = 'mavframe-workbench-2026-12-02-37';
 const ASSETS = [
   './', 'index.html', 'trust.html', 'dialect-coverage.json', 'manifest.webmanifest', 'favicon.svg', 'og-card.png',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-512-maskable.png', 'icons/apple-touch-icon.png',

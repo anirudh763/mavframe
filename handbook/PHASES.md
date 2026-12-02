@@ -125,7 +125,7 @@ Acceptance checks:
 - `git grep` finds no `/Users/`, `/Applications/` or `/tmp/` default in `tools/` or `tests/`.
 - Frozen paths unchanged.
 
-## Phase 3: Agent 3, Front-end / UX Engineer (`feat/ui-linear-flow`, DRAFT, owner merges)
+## Phase 3: Agent 3, Front-end / UX Engineer (`feat/ui-linear-flow`, merged as #28 on 2026-12-02)
 
 Navigation rules (checked by a new Playwright crawl test from a fresh context, recorded failing on `main` first):
 - Every navigation item shows usable content to a first-time visitor with no prior state.
@@ -155,7 +155,7 @@ Acceptance checks:
 - Built after Agent 4 merged (a change from the original order, so that the branch starts from the newest `main` and
   its Vercel preview exists on first push). Live `main` keeps the Agent 3 items until the owner merges it.
 
-Outcome (draft PR, issue #27):
+Outcome (PR #28, issue #27, merged 2026-12-02):
 - Navigation is Overview, Workbench and Help. Help holds format help, offline use and support. Reports and Settings
   appear only where the server stores data (the `server-persistence` marker); on the static site Reports has no
   content without a capture, and Workbench already exports.
@@ -202,7 +202,8 @@ Acceptance checks:
   Vercel deployment protection, so a header policy could not be checked live before merge.
 - The repository homepage is the Vercel URL. GitHub Pages still serves the old site; turning it off is a settings
   change outside this task's authorization.
-- Until the owner merges Agent 3, live `main` still has the Agent 3 items; the final report says so.
-- Hazard: Vercel serves at the root, so production shows the canonical workspace mode (`app.js:135-138`), never
+- Until the owner merges Agent 3, live `main` still has the Agent 3 items; the final report says so. (Agent 3 merged
+  as #28 on 2026-12-02.)
+- Hazard: Vercel serves at the root, so production shows the canonical workspace mode (`parseHash` in `app.js`), never
   publicly hosted before, with the pre-Agent-3 UI. Before merging, record what the app requests on boot and on
   Settings at the root; the smoke test covers boot, the synthetic demo and the four routes, and says what it does not.

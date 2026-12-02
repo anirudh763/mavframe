@@ -226,8 +226,8 @@ body.analyzer-mode .workspace-header { min-height: 48px; height: auto; padding: 
 body.analyzer-mode .workspace-header .crumbs { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 body.analyzer-mode main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 8px; padding-bottom: 8px; }
 body.analyzer-mode #screen-frames { flex: 1; min-height: 0; display: grid; column-gap: 24px;
-  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
-  grid-template-areas: "h1 detail" "scenario detail" "counts detail" "timeline detail" "filters detail" "list detail"; }
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "h1 detail" "counts detail" "timeline detail" "filters detail" "list detail" "scenario detail"; }
 body.analyzer-mode #frames-body, body.analyzer-mode .analyzer { display: contents; }
 body.analyzer-mode #screen-frames > h1 { grid-area: h1; margin-bottom: 4px; }
 body.analyzer-mode #frames-empty { grid-area: counts; }
@@ -337,9 +337,8 @@ body:not(.product-mode) .product-nav { display:none; }
 .scenario-reading dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .scenario-reading dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .scenario-panel details { margin-top: 8px; }
-body:is(.product-mode, .scenario-expanded).analyzer-mode .app { height: auto; }
-body:is(.product-mode, .scenario-expanded).analyzer-mode #screen-frames { grid-template-rows: auto auto auto auto auto minmax(480px, 1fr); grid-template-areas: "h1 h1" "scenario scenario" "counts detail" "timeline detail" "filters detail" "list detail"; }
-body.product-mode.analyzer-mode .scenario-panel { grid-area: scenario; }
+body.scenario-expanded.analyzer-mode .app { height: auto; }
+body.scenario-expanded.analyzer-mode #screen-frames { grid-template-rows: auto auto auto auto minmax(480px, 1fr) auto; grid-template-areas: "h1 detail" "counts detail" "timeline detail" "filters detail" "list detail" "scenario scenario"; }
 .system-checks { padding:16px 24px; border-block:1px solid var(--divider); background:var(--surface); }
 .system-failure { color:var(--danger); }
 .system-metrics { padding:12px; }
@@ -399,3 +398,23 @@ body.analyzer-mode .command-header { min-height:100dvh; }
 
 body.canonical-mode .workspace-actions, body.canonical-mode #account-menu { display:none; }
 .rail-inner, .rail-foot { flex-wrap:nowrap; min-width:0; }
+
+/* AD-10: the frame list is the primary pane. In the analyzer the list heading is for screen readers only,
+   cells are compact and the Note column wraps, so every column fits without horizontal scrolling. */
+body.analyzer-mode .pane-list .pane-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body.analyzer-mode #frame-table th, body.analyzer-mode #frame-table td { padding-left: 4px; padding-right: 4px; }
+body.analyzer-mode #frame-table td.check { min-width: 0; }
+body.analyzer-mode #frame-table td:last-child { white-space: normal; min-width: 0; }
+body.analyzer-mode #frame-table { font-size: .9375rem; }
+body.analyzer-mode .counts { font-size: .875rem; }
+#frame-table tbody tr[data-pos] { cursor: pointer; }
+/* A long Note stays two lines in the list; the selected row shows all of it. */
+#frame-table .note-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+#frame-table tr.selected .note-text { display: inline; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
+#frame-filter { width: 18ch; max-width: 100%; }
+label[for="frame-filter"] { display: inline-flex; align-items: center; min-height: var(--target); }
+/* On the hosted analyzer the location row has nothing visible (crumbs are for screen readers), so it takes no height. */
+body.hosted-path.analyzer-mode .workspace-header { min-height: 0; height: 0; padding: 0; overflow: hidden; border: 0; }
+/* Phones: keep the first frame rows in the first screen on every Workbench tab (AD-10). */
+/* The anomaly note repeats the gap assumptions shown with the capture summary; phones show rows instead. */
+@media (max-width: 599.98px) { .counts { font-size: .875rem; gap: 0 12px; } #product-note { display: none; } }

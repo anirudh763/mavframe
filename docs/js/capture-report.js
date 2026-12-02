@@ -1,5 +1,6 @@
 import { ASSUMPTIONS, MAVFRAME_VERSION, sha256Hex } from './finding.js';
 import { buildLinkHealthTimeline, linkHealthMarkdown } from './link-health.js';
+import { recordClock } from './core.js';
 
 const number = value => Number.isFinite(value) ? value : null;
 const rate = (count, first, last, reversed) => !reversed && count > 1 && last > first ? (count - 1) * 1e6 / (last - first) : null;
@@ -7,13 +8,16 @@ const rate = (count, first, last, reversed) => !reversed && count > 1 && last > 
 export async function buildCaptureReport({ result: r, bytes, fileName, isSample = false, source = null, customDialectName = null, selection = null, summaryOnly = false }) {
   if (!r || r.bytes !== bytes) throw new Error('The capture changed. Export the current analysis again.');
   if (r._sha256 === undefined) Object.defineProperty(r, '_sha256', { value: await sha256Hex(bytes), enumerable: false });
-  const duration = !r.timestampReversals && r.endTs > r.firstTs ? (r.endTs - r.firstTs) / 1e6 : null;
+  // AD-11: an exported report stays conservative. Any reversal or jump over 60 s leaves duration and rates empty.
+  const jumps = r.frames ? recordClock(r).jumps : 0;
+  const untrusted = !!(r.timestampReversals || jumps);
+  const duration = !untrusted && r.endTs > r.firstTs ? (r.endTs - r.firstTs) / 1e6 : null;
   return {
     schema: 'mavframe-capture/1',
     tool: { name: 'mavframe', version: MAVFRAME_VERSION, parser: 'src/mavframe.c compiled to WebAssembly' },
     source: { name: fileName, bytes: bytes.length, sha256: r._sha256, format: r.format, synthetic: !!isSample, scope: source || 'selected local file' },
     settings: { format: r.format, dialect: customDialectName || 'Pinned common and ArduPilotMega definitions', raw_payloads: 'omitted' },
-    clock: { basis: r.format === 'tlog' ? 'untrusted tlog record timestamps' : 'unavailable: raw capture has no arrival clock', first_us: number(r.firstTs), last_us: number(r.endTs), duration_s: duration, reversals: r.timestampReversals || 0 },
+    clock: { basis: r.format === 'tlog' ? 'untrusted tlog record timestamps' : 'unavailable: raw capture has no arrival clock', first_us: number(r.firstTs), last_us: number(r.endTs), duration_s: duration, reversals: r.timestampReversals || 0, jumps_over_60s: jumps },
     summary: { valid_frames: r.validFrames, crc_failures: r.crcErrors, unsupported: r.unsupported, rejected_flags: r.rejects, sequence_gaps: r.gaps, missing_estimate: r.missingFrames, duplicates: r.duplicates, reorders: r.reorders, skipped_bytes: r.skippedBytes },
     native_counters: { ...r.stats },
     retention: { frame_details: r.frameCount, frame_details_omitted: r.unlistedFrames, issue_details: r.issues.length, issue_details_omitted: r.unlistedIssues, sequence_events_omitted: r.unlistedSequenceEvents, message_sender_groups_truncated: !!r.sourceGroupsTruncated },
@@ -26,8 +30,8 @@ export async function buildCaptureReport({ result: r, bytes, fileName, isSample 
       field: typeof selection.field === 'string' && selection.field.length <= 128 ? selection.field : null,
     } : null,
     ...(summaryOnly ? {} : {
-    messages: r.messages.map(m => ({ id: m.msgid, name: m.name, valid_frames: m.count, crc_failures: m.crcErrors, rate_hz: r.timestampReversals ? null : number(m.rateHz), senders: m.sources.map(s => ({ system: s.sysid, component: s.compid, valid_frames: s.count, rate_hz: r.timestampReversals ? null : number(s.rateHz) })) })),
-    senders: r.senders.map(s => ({ system: s.sysid, component: s.compid, valid_frames: s.frames, crc_candidates: s.crcErrors, sequence_gaps: s.gaps, missing_estimate: s.missing, duplicates: s.duplicates, reorders: s.reorders, missing_fraction_estimate: s.frames + s.missing ? s.missing / (s.frames + s.missing) : null, rate_hz: rate(s.frames, s.firstTs, s.lastTs, r.timestampReversals) })),
+    messages: r.messages.map(m => ({ id: m.msgid, name: m.name, valid_frames: m.count, crc_failures: m.crcErrors, rate_hz: untrusted ? null : number(m.rateHz), senders: m.sources.map(s => ({ system: s.sysid, component: s.compid, valid_frames: s.count, rate_hz: untrusted ? null : number(s.rateHz) })) })),
+    senders: r.senders.map(s => ({ system: s.sysid, component: s.compid, valid_frames: s.frames, crc_candidates: s.crcErrors, sequence_gaps: s.gaps, missing_estimate: s.missing, duplicates: s.duplicates, reorders: s.reorders, missing_fraction_estimate: s.frames + s.missing ? s.missing / (s.frames + s.missing) : null, rate_hz: rate(s.frames, s.firstTs, s.lastTs, untrusted) })),
     sequence_timeline: r.sequenceTimeline.map(i => ({ kind: i.kind, offset: i.off, system: i.sysid, component: i.compid, previous_sequence: i.prevSeq, sequence: i.seq, missing_estimate: i.missing || 0, timestamp_us: number(i.ts), possible_reset: !!i.reset })),
     link_health_timeline: buildLinkHealthTimeline(r),
     }),

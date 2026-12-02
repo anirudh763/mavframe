@@ -2,7 +2,7 @@
 // rejected as a CRC failure, an unsupported message id or bad flags, in byte
 // order. A row is addressed by its position k (the <index> in #/frames/<index>).
 // Uses only what core.js's analyze() already returns; nothing is re-parsed.
-import { frameAt } from "./core.js";
+import { frameAt, messageName } from "./core.js";
 
 export const CANDIDATE_KINDS = new Set(["crc", "unsupported", "reject"]);
 export const SEQ_KINDS = new Set(["gap", "duplicate", "reorder"]);
@@ -60,11 +60,24 @@ export function rowInfo(r, ref) {
     sysid: it.sysid, compid: it.compid, seq: it.seq, ts: it.ts, iflags: it.iflags, frame: null, seqIssue: null, issue: it };
 }
 
-// Positions of the rows that pass a filter. check: all | valid | crc | unsupported | issues; msg: id or null.
-// The unfiltered list of a large capture is not materialised.
-export function filterRows(r, check = "all", msg = null) {
+// Text filter (AD-10): "s:c" matches sender sys:comp, a decimal or 0x number a message id or byte offset, anything else a
+// case-insensitive substring of the message name ("id N" for unnamed ids). Returns null for no filter.
+export function textMatcher(q) {
+  const t = String(q ?? "").trim().toLowerCase();
+  if (!t) return null;
+  const sc = /^(\d{1,3}):(\d{1,3})$/.exec(t);
+  if (sc) return (row) => row.sysid === Number(sc[1]) && row.compid === Number(sc[2]);
+  // A number, decimal or 0x hex, is a message id or a byte offset.
+  if (/^(0x[0-9a-f]{1,8}|\d{1,10})$/.test(t)) { const n = Number(t); return (row) => row.msgid === n || row.off === n; }
+  return (row) => (messageName(row.msgid) || `id ${row.msgid}`).toLowerCase().includes(t);
+}
+
+// Positions of the rows that pass a filter. check: all | valid | crc | unsupported | issues; msg: id or null;
+// q: text filter (textMatcher). The unfiltered list of a large capture is not materialised.
+export function filterRows(r, check = "all", msg = null, q = null) {
   const idx = rowIndex(r);
-  if (check === "all" && msg === null) {
+  const match = textMatcher(q);
+  if (check === "all" && msg === null && !match) {
     return { length: idx.length, at: (k) => (k >= 0 && k < idx.length ? k : -1), indexOf: (p) => (p >= 0 && p < idx.length ? p : -1) };
   }
   const out = [];
@@ -78,6 +91,12 @@ export function filterRows(r, check = "all", msg = null) {
     if (check === "crc" && kind !== "crc") continue;
     if (check === "unsupported" && kind !== "unsupported" && kind !== "reject") continue;
     if (check === "issues" && kind === "valid" && !idx.seqIssue(ref.i)) continue;
+    if (match) {
+      const row = ref.t === "f"
+        ? { msgid, off: r.frames.off[ref.i], sysid: r.frames.hdr[5 * ref.i + 1], compid: r.frames.hdr[5 * ref.i + 2] }
+        : r.issues[ref.i];
+      if (!match(row)) continue;
+    }
     out.push(k);
   }
   const arr = Int32Array.from(out);

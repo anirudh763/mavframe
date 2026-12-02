@@ -4,19 +4,27 @@ import { chromium, startServer } from "./browser.mjs";
 let server, base, browser;
 before(async () => {
   if (process.env.MAVFRAME_BASE_URL) base = process.env.MAVFRAME_BASE_URL.replace(/\/?$/, '/');
-  else ({server, base} = await startServer());
+  // MAVFRAME_SERVER_MODE=1 serves the persistence server's marker, so the server-mode titles and checks run in CI.
+  else ({server, base} = await startServer({ serverMode: process.env.MAVFRAME_SERVER_MODE === '1' }));
   browser = await chromium.launch(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {});
 });
 after(async () => { await browser?.close(); server?.close(); });
+// AD-5: without the server-persistence marker (static hosting), the server-only paths land on the Workbench.
+const serverMode = async () => (await (await fetch(base)).text()).includes('<meta name="server-persistence" content="enabled">');
+const SERVER_ONLY = new Set(['reports', 'settings', 'system']);
+test('MAVFRAME_SERVER_MODE=1 really serves the server-mode marker', { skip: process.env.MAVFRAME_SERVER_MODE !== '1' }, async () => {
+  assert.equal(await serverMode(), true);
+});
 for (const [route, title] of [["", "Overview"], ["overview", "Overview"], ["workbench", "Workbench"], ["reports", "Reports"], ["settings", "Settings"], ["anomalies", "Anomaly analysis"], ["stream", "Hex / binary comparison"], ["system", "Health and metrics"]]) {
-  test(`direct /${route} and refresh show ${title}`, async () => {
+  test(`direct /${route} and refresh show ${title} (Workbench for server-only paths on a static host)`, async () => {
+    const expected = SERVER_ONLY.has(route) && !(await serverMode()) ? 'Workbench' : title;
     const page = await browser.newPage({serviceWorkers:"block"});
     await page.goto(base + route);
     await page.waitForFunction(() => [...document.querySelectorAll("h1")].some(h => h.offsetParent !== null));
-    assert.equal(await page.locator("h1:visible").textContent(), title);
+    assert.equal(await page.locator("h1:visible").textContent(), expected);
     await page.reload();
-    await page.waitForFunction(t => document.title.includes(t), title);
-    assert.equal(await page.locator("h1:visible").textContent(), title);
+    await page.waitForFunction(t => document.title.includes(t), expected);
+    assert.equal(await page.locator("h1:visible").textContent(), expected);
     await page.close();
   });
 }
@@ -66,6 +74,8 @@ test('system reports actual response data and a controlled dependency failure', 
   await page.route('**/readyz', route => route.fulfill({status:ready ? 200 : 503, json:{status:ready ? 'ready':'not_ready'}}));
   await page.route('**/api/system', route => route.fulfill({json:{service:'mavframe',status:'ready',uptime_seconds:12,http:{requests_total:7,errors_total:2},scope:'Test fixture HTTP process'}}));
   await page.route('**/metrics', route => route.fulfill({contentType:'text/plain',body:'# TYPE test_requests_total counter\ntest_requests_total 7\n'}));
+  // The System view exists only in server mode (AD-5); serve the page with the marker the server injects.
+  await page.route(base + 'system', async route => { const response = await route.fetch(); route.fulfill({response, body:(await response.text()).replace('<head>','<head><meta name="server-persistence" content="enabled">')}); });
   await page.goto(base + 'system');
   await page.waitForFunction(() => document.querySelector('#system-status').textContent.startsWith('Checked'));
   assert.match(await page.locator('#system-values').innerText(), /12/);
@@ -111,6 +121,7 @@ for (const width of [320,375,768,1024,1440]) {
 test('anomaly All filter is explicit and missing API/assets remain 404', async () => {
   const page = await browser.newPage({serviceWorkers:'block'});
   await page.goto(base + 'anomalies');
+  await page.locator('#scenario-drawer > summary').click(); // AD-8: closed until opened
   await page.locator('#scenario-select').selectOption('crc');
   await page.locator('#run-scenario').click();
   await page.waitForSelector('#frame-table tbody a');
@@ -129,14 +140,18 @@ test('all exact routes reopen offline after public assets are verified', async (
   const page=await context.newPage();
   await page.goto(base);
   await page.waitForFunction(() => document.querySelector('#offline-status').textContent.startsWith('Offline assets verified on this device'));
+  const server = await serverMode();
+  const health = []; page.on('request', r => { if (/\/(healthz|readyz|metrics|api\/system)$/.test(new URL(r.url()).pathname)) health.push(r.url()); });
   await context.setOffline(true);
   for (const route of ['anomalies','stream','system']) {
     await page.goto(base + route);
     await page.waitForFunction(() => document.querySelector('.canonical-nav [aria-current="page"]') !== null);
-    assert.equal(await page.locator(`.canonical-nav [data-canonical="${route === 'system' ? 'settings' : 'workbench'}"]`).getAttribute('aria-current'),'page');
+    assert.equal(await page.locator(`.canonical-nav [data-canonical="${route === 'system' && server ? 'settings' : 'workbench'}"]`).getAttribute('aria-current'),'page');
   }
-  await page.waitForFunction(() => document.querySelector('#system-status').textContent.startsWith('Some'));
-  assert.equal(await page.locator('#system-checks .system-failure').count(),4);
+  if (server) {
+    await page.waitForFunction(() => document.querySelector('#system-status').textContent.startsWith('Some'));
+    assert.equal(await page.locator('#system-checks .system-failure').count(),4);
+  } else assert.deepEqual(health, [], 'a static host never asks for health endpoints (AD-5)');
   await context.setOffline(false);
   await context.close();
 });

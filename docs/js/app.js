@@ -2,7 +2,7 @@
 // field tree | bytes) and the finding export. Analysis lives in core.js (the
 // C parser in WebAssembly), rows.js and anatomy.js; this file only renders.
 // Everything taken from a capture is inserted with textContent.
-import { loadParser, analyze, MAX_CAPTURE_BYTES } from "./core.js";
+import { loadParser, analyze, recordClock, MAX_RECORD_STEP_US, MAX_CAPTURE_BYTES } from "./core.js";
 import { rowIndex, rowInfo, filterRows, issuePositions, CANDIDATE_KINDS } from "./rows.js";
 import { anatomy, hexN, msgLabel } from "./anatomy.js";
 import { buildFinding, MAVFRAME_VERSION } from "./finding.js";
@@ -17,6 +17,8 @@ import { MAX_CUSTOM_XML_BYTES, parseCustomDialectXml } from "./custom-dialect.js
 import { buildLinkHealthTimeline } from "./link-health.js";
 import { SCENARIOS, scenarioById, observeTelemetry } from './scenarios.js';
 
+// AD-5: server views and server wording exist only when the serving process marks the page.
+const SERVER_MODE = !!document.querySelector('meta[name="server-persistence"][content="enabled"]');
 const SAMPLE = { url: "sample/sample-flight.tlog", name: "sample-flight.tlog" };
 const PAGE = 100;
 // Enlarged text gets the sequential view so viewport budgeting cannot erase the frame list.
@@ -72,14 +74,15 @@ function saveQuickStart() {
 function renderQuickStart(session = getSession()) {
   const details = $("quickstart"); if (!details) return;
   const guest = session?.mode === "guest"; const profile = session?.mode === "profile";
-  details.hidden = !session || loadQuickStart(session).dismissed;
+  // The hosted workspace starts from Overview's demo action; the checklist stays in the hash-route inspector.
+  details.hidden = !session || loadQuickStart(session).dismissed || document.body.classList.contains("hosted-path");
   if (!guest && !profile) return;
   const labels = ["Load the synthetic sample", "Inspect a CRC/frame finding", "Export the finding"];
   for (const [index, item] of [...details.querySelectorAll("[data-quick-step]")].entries()) {
     const done = quickStartMemory.steps[index]; item.replaceChildren(document.createTextNode(`${index + 1}. ${labels[index]} — ${done ? "Complete" : "Not complete"}`));
     if (done) item.dataset.complete = "true"; else delete item.dataset.complete;
   }
-  $("quickstart-copy").textContent = "Optional · progress is saved with this local profile or guest tab.";
+  $("quickstart-copy").textContent = "Optional. Progress stays in this browser.";
 }
 function markQuickStep(index) {
   const session = getSession(); if (!session || index < 0 || index > 2) return;
@@ -121,11 +124,23 @@ function yieldToBrowser() {
   return new Promise((resolve) => { waiting.push(resolve); channel.port2.postMessage(0); });
 }
 
-const timeMode = () => state.result && !state.result.timestampReversals && !Number.isNaN(state.result.firstTs) && state.result.endTs > state.result.firstTs;
-function relTime(ts) {
-  const r = state.result;
-  if (!r || Number.isNaN(ts) || Number.isNaN(r.firstTs)) return "";
-  return ((ts - r.firstTs) / 1e6).toFixed(3);
+// AD-11: times, duration and rates use the record-order clock (core.js recordClock): forward steps of at most 60 s.
+// Reversals and larger jumps add no time and are named next to the duration.
+const clockOf = () => recordClock(state.result);
+const timeMode = () => !!state.result && clockOf().timed > 1 && clockOf().duration > 0;
+const spanS = () => clockOf().duration.toFixed(1);
+function clockText() {
+  const reversals = state.result.timestampReversals, { jumps } = clockOf();
+  if (!reversals && !jumps) return "";
+  const parts = [reversals ? `${fmt(reversals)} timestamp reversal${reversals === 1 ? "" : "s"}` : "", jumps ? `${fmt(jumps)} jump${jumps === 1 ? "" : "s"} over ${MAX_RECORD_STEP_US / 1e6} s` : ""].filter(Boolean);
+  return `${parts.join(" and ")} not counted; record-order time, not flight time`;
+}
+// Row time in seconds on that clock; a rejected candidate takes the time of the valid frame before it.
+function rowTime(info) {
+  const r = state.result; if (!r || !timeMode()) return "";
+  const i = info.ref.t === "f" ? info.ref.i : Math.min(info.issue.frame, r.frameCount) - 1;
+  const v = i >= 0 ? clockOf().t[i] : 0;
+  return Number.isNaN(v) ? "" : v.toFixed(3);
 }
 
 // ---------- routes ----------
@@ -133,6 +148,8 @@ function relTime(ts) {
 function parseHash(hash) {
   if (!hash) {
     if (location.pathname === '/' && new URLSearchParams(location.search).has('scenario')) history.replaceState(null, '', '/workbench' + location.search);
+    // AD-5: on a static host the server-only paths are old links; they land on the Workbench.
+    if (!SERVER_MODE && ['/reports', '/settings', '/system'].includes(location.pathname)) history.replaceState(null, '', '/workbench' + location.search);
     const canonical = ({ '/': 'overview', '/overview': 'overview', '/workbench': 'capture', '/reports': 'reports', '/settings': 'settings' })[location.pathname];
     if (canonical) return { ...parseHash(`#/${canonical}?${new URLSearchParams(location.search)}`), canonical: canonical === 'capture' ? 'workbench' : canonical };
     const product = ({ "/": "decoder", "/anomalies": "anomalies", "/stream": "stream", "/system": "system" })[location.pathname];
@@ -150,6 +167,8 @@ function parseHash(hash) {
   if (!hash.startsWith("#/")) return { screen: "anchor", params: {} };
   let [path, query = ""] = hash.slice(2).split("?");
   if (["signup", "login", "profile", "saved"].includes(path)) {
+    // AD-5: browser profiles are a server-mode surface; on a static host their URLs land on the capture view.
+    if (!SERVER_MODE) { history.replaceState(null, "", "#/capture"); return parseHash("#/capture"); }
     const q = new URLSearchParams(query);
     const candidate = q.get("return");
     internalReturn = candidate && /^#\/(?:app|capture|frames|help)(?:[/?][A-Za-z0-9_./?=&%-]*)?$/.test(candidate) && !candidate.includes("..") ? candidate : "#/app";
@@ -170,7 +189,9 @@ function parseHash(hash) {
     page: Number.isInteger(page) && page > 0 ? page : 1,
     tab: TABS.includes(q.get("tab")) ? q.get("tab") : "decoded",
     f: q.get("f") || null,
+    q: (q.get("q") || "").slice(0, 64) || null,
   };
+  if (!SERVER_MODE && ['reports', 'settings'].includes(path)) { history.replaceState(null, "", "#/capture"); return parseHash("#/capture"); }
   if (['overview', 'reports', 'settings'].includes(path)) return { screen: path, params, workspace: true };
   if (path === "capture") return { screen: "capture", params, workspace: true, appAlias };
   if (path === "help") return { screen: "help", params, workspace: true, appAlias };
@@ -185,6 +206,7 @@ function buildHash(screen, p = {}) {
   if (state.scenarioId && ['capture', 'frames', 'details'].includes(screen)) q.set('scenario', state.scenarioId);
   if (p.check && p.check !== "all") q.set("check", p.check);
   if (p.msg !== null && p.msg !== undefined) q.set("msg", String(p.msg));
+  if (p.q && ["frames", "details"].includes(screen)) q.set("q", p.q);
   if (screen === "frames" && p.page > 1) q.set("page", String(p.page));
   if (screen === "details" && p.tab && p.tab !== "decoded") q.set("tab", p.tab);
   if (screen === "details" && p.f) q.set("f", p.f);
@@ -240,6 +262,8 @@ let shareDraft = null;
 let pendingExports = 0;
 const quickStartMemory = { id: null, steps: [false, false, false], dismissed: false };
 let scenarioAttempt = null;
+let scenarioSynced = null;
+let formatBeforeScenario = null; // the Format choice a sample scenario overrode with .tlog
 
 function ensureDemoSample() {
   const requested = state.route?.params?.scenario;
@@ -392,17 +416,18 @@ function render({ keepFocus = false } = {}) {
   for (const [name, id] of Object.entries(SCREENS)) $(id).querySelector("h1").textContent = name === screen && productTitle ? productTitle : TITLES[name];
   document.body.classList.toggle("product-mode", !!route.product);
   document.body.classList.toggle("canonical-mode", !!route.canonical);
+  document.body.classList.toggle("hosted-path", ["/overview", "/workbench", "/anomalies", "/stream"].includes(location.pathname));
   const primary = ['overview', 'reports', 'settings', 'help'].includes(screen) ? screen : screen === 'system' ? 'settings' : 'workbench';
   for (const link of document.querySelectorAll('[data-canonical]')) {
     if (link.closest('.canonical-nav') && link.dataset.canonical === primary) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   document.querySelector('.product-nav').hidden = primary !== 'workbench';
-  for (const link of document.querySelectorAll('[data-context]')) { if (link.dataset.context === (screen === 'details' ? 'frames' : screen)) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); }
+  for (const link of document.querySelectorAll('[data-context]')) { if (!route.product && link.dataset.context === (screen === 'details' ? 'frames' : screen)) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); }
   const reportControls = document.querySelector('.capture-exports');
   (screen === 'reports' ? $('reports-exports') : document.querySelector('.capture-toolbar')).append(reportControls);
   $('reports-current').textContent = state.result ? `${state.name} · ${fmt(state.result.validFrames)} valid frames · ${fmt(state.result.crcErrors)} CRC failures` : 'Load a capture in Workbench to export a report.';
   $('overview-empty').textContent = state.result ? state.name : 'No capture loaded.';
-  $('overview-values').replaceChildren(...(state.result ? [['Valid frames', state.result.validFrames], ['CRC failures', state.result.crcErrors], ['Capture bytes', state.bytes.length]] : [['Parser', state.parser ? 'Ready' : 'Loading']]).map(([label, value]) => el('div', {}, el('dt', { text: label }), el('dd', { text: typeof value === 'number' ? fmt(value) : value }))));
+  $('overview-values').replaceChildren(...(state.result ? [['Valid frames', state.result.validFrames], ['CRC failures', state.result.crcErrors], ['Capture bytes', state.bytes.length]] : []).map(([label, value]) => el('div', {}, el('dt', { text: label }), el('dd', { text: typeof value === 'number' ? fmt(value) : value }))));
   const diagnostics = $('screen-system');
   if (screen === 'settings') { $('settings-diagnostics').append(diagnostics); diagnostics.hidden = false; diagnostics.querySelector('h1').hidden = true; }
   else { $('workspace').append(diagnostics); diagnostics.querySelector('h1').hidden = false; }
@@ -457,6 +482,7 @@ function render({ keepFocus = false } = {}) {
 }
 
 async function refreshSystem() {
+  if (!SERVER_MODE) return; // AD-5: a static host has no health or API endpoints to ask.
   const button = $("refresh-system"); if (button.disabled) return;
   button.disabled = true;
   $("system-status").textContent = "Checking service…";
@@ -515,7 +541,7 @@ async function loadCustomDialect(file, includeFiles = []) {
     if (!state.parser.setCustomExtras(dialect.pairs)) throw new Error('The C/Wasm parser rejected the message-ID table.');
     state.customDialect = dialect;
     state.customDialectSources = definitionSources;
-  $('custom-dialect-name').textContent = `${file.name} · ${dialect.messageCount} custom messages · ${dialect.fieldCount} fields · ${dialect.includedFiles.length} local includes · ${dialect.includedBuiltins.length} pinned built-ins confirmed · server upload only with Save current run`;
+  $('custom-dialect-name').textContent = `${file.name} · ${dialect.messageCount} custom messages · ${dialect.fieldCount} fields · ${dialect.includedFiles.length} local includes · ${dialect.includedBuiltins.length} pinned built-ins confirmed${SERVER_MODE ? ' · server upload only with Save current run' : ''}`;
     $('clear-custom-dialect').disabled = false;
     if (state.bytes) {
       output.textContent = 'Rechecking the current capture with the C/Wasm parser and this dialect…';
@@ -553,7 +579,7 @@ function clearCustomDialect() {
   state.parser?.setCustomExtras(new Uint32Array());
   $('custom-dialect-name').textContent = 'No custom dialect loaded. Maximum 1 MiB per file, 4 MiB combined; 512 custom messages.';
   $('clear-custom-dialect').disabled = true;
-  $('custom-dialect-status').textContent = 'Cleared from this tab. Definitions remain included in existing server runs.';
+  $('custom-dialect-status').textContent = `Cleared from this tab.${SERVER_MODE ? ' Definitions remain included in existing server runs.' : ''}`;
   if (state.bytes) run(state.bytes, state.name, state.isSample).then(ok => { if (ok) $('custom-dialect-status').textContent = 'Capture rechecked with the pinned common/ArduPilotMega definitions only.'; });
 }
 
@@ -579,14 +605,15 @@ function renderScenario(route, screen) {
   document.body.classList.remove('scenario-expanded');
   if (panel.hidden) return;
   const requested = route.params?.scenario;
-  if (!route.product && screen !== 'capture') {
-    drawer.hidden = false;
-    if (panel.parentElement !== drawer) { drawer.append(panel); drawer.open = !!(state.scenarioId || requested); }
-    $(SCREENS[screen]).querySelector('h1').after(drawer);
-    document.body.classList.toggle('scenario-expanded', drawer.open);
-  } else $(SCREENS[screen]).querySelector('h1').after(panel);
-  const selected = scenarioById(requested) || scenarioById(state.scenarioId) || SCENARIOS[0];
-  $('scenario-select').value = selected.id;
+  // AD-8: the user's capture comes first; samples sit in one disclosure after it, closed unless a sample is in use.
+  drawer.hidden = false;
+  if (panel.parentElement !== drawer) { drawer.append(panel); drawer.open = !!(state.scenarioId || requested); }
+  if (drawer.parentElement !== $(SCREENS[screen])) $(SCREENS[screen]).append(drawer);
+  document.body.classList.toggle('scenario-expanded', drawer.open);
+  // A re-render (the disclosure's toggle, a route change) must not undo a choice the user just made in the menu.
+  const source = scenarioById(requested)?.id || scenarioById(state.scenarioId)?.id || '';
+  if (source !== scenarioSynced || !scenarioById($('scenario-select').value)) { $('scenario-select').value = source || SCENARIOS[0].id; scenarioSynced = source; }
+  const selected = scenarioById($('scenario-select').value);
   $('scenario-preview').textContent = selected.preview;
   if (requested && !scenarioById(requested)) $('scenario-status').textContent = 'Unknown scenario. Choose a listed sample and run it to recover.';
   $('reset-scenario').disabled = state.busy || !state.scenarioId;
@@ -604,7 +631,7 @@ function renderScenario(route, screen) {
   $('scenario-telemetry').replaceChildren(...telemetry.map(reading => el('section', { class: 'scenario-reading', 'aria-label': `${reading.name}, ${reading.source}` },
     el('h4', { text: reading.name }), el('p', { class: 'muted small', text: `${reading.source}${Number.isFinite(reading.timestamp) ? ' · ' + new Date(reading.timestamp / 1000).toISOString() : ''}` }),
     el('dl', {}, ...reading.values.flatMap(([name, value]) => [el('dt', { text: name }), el('dd', { text: value })])))));
-  if (!telemetry.length) $('scenario-telemetry').append(el('p', { text: result.crcErrors ? 'No accepted telemetry in this capture. CRC mismatch means the received checksum differs from the C/Wasm calculation. Retry with Normal heartbeat or load the original capture.' : 'No supported heartbeat, GPS, position or command readings in the retained frames. Inspect the frame list for other message types.' }));
+  if (!telemetry.length) $('scenario-telemetry').append(el('p', { text: result.crcErrors ? `No accepted telemetry in this capture. CRC mismatch means the received checksum differs from the C/Wasm calculation.${state.isSample ? ' Run Normal heartbeat to compare.' : ''}` : 'No supported heartbeat, GPS, position or command readings in the retained frames. Inspect the frame list for other message types.' }));
   $('scenario-findings').replaceChildren(...(findings.length ? findings.map(finding => el('li', { text: finding.text })) : [el('li', { text: 'No contextual threshold observations in the retained supported telemetry. This does not establish flight safety or authenticity.' })]));
   if (limited) $('scenario-findings').append(el('li', { text: 'Context review limited to the first 10,000 retained CRC-valid frames.' }));
   const q = new URLSearchParams();
@@ -629,6 +656,7 @@ async function loadScenario(id, writeURL = true) {
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!bytes.length || bytes.length > 4096) throw new Error('The sample has an unexpected size');
     if (epoch !== workspaceEpoch || !sessionCurrent(nonce)) return;
+    if (formatBeforeScenario === null) formatBeforeScenario = $('format').value;
     $('format').value = 'tlog';
     const previousId = state.scenarioId;
     state.scenarioId = id;
@@ -652,11 +680,18 @@ async function loadScenario(id, writeURL = true) {
     markQuickStep(0);
     render({ keepFocus: true });
   } catch (error) {
-    if (current()) $('scenario-status').textContent = `Could not run the scenario: ${error.name === 'TimeoutError' ? 'sample download timed out' : error.message}. Retry Run Interactive Demo, or choose another sample. Previous capture retained.`;
+    if (current()) $('scenario-status').textContent = `Could not run the scenario: ${error.name === 'TimeoutError' ? 'sample download timed out' : error.message}. Retry Run sample, or choose another sample. Previous capture retained.`;
   } finally {
     if (current() && scenarioAttempt === id) setBusy(false);
     if (current() && document.activeElement === document.body) $('run-scenario').focus();
   }
+}
+
+// AD-8: any other capture (own file, Load sample, bundled flight, saved input, serial tail) ends the demo: its Format choice comes back, and no demo status or ?scenario= remains.
+function leaveScenario() {
+  if (formatBeforeScenario !== null) { $('format').value = formatBeforeScenario; formatBeforeScenario = null; }
+  clearScenarioSelection();
+  $('scenario-status').textContent = '';
 }
 
 function clearScenarioSelection() {
@@ -709,16 +744,19 @@ async function run(bytes, name, isSample) {
     progress.value = 100;
     await yieldToBrowser();
     if (!current() || controller.signal.aborted) throw new DOMException("parsing cancelled", "AbortError");
-    const report = await buildCaptureReport({ result: { ...result }, bytes, fileName: name, isSample, summaryOnly: true, customDialectName: state.customDialectSources?.entryName || null });
+    const report = await buildCaptureReport({ result: Object.defineProperty({ ...result }, '_clock', { value: recordClock(result) }), bytes, fileName: name, isSample, summaryOnly: true, customDialectName: state.customDialectSources?.entryName || null });
     if (!current() || controller.signal.aborted) throw new DOMException('parsing cancelled', 'AbortError');
     Object.assign(state, { result, bytes, name, isSample, anatomy: null, rows: null, rowsKey: '' });
     const { tool, source, settings, clock, summary, native_counters, retention, assumptions } = report;
     state.savedReport = { schema: report.schema, tool, source, settings, clock, summary, native_counters, retention, assumptions };
     fillMessageFilter();
     if (result.validFrames === 0) {
-      setStatus(result.crcErrors ? `${name}: ${fmt(result.crcErrors)} CRC failures. Received checksums differ from the C/Wasm calculation. Choose Normal heartbeat to compare, or load the original capture.` : `No supported MAVLink frames found in ${name}: ${fmt(result.skippedBytes)} of ${fmt(bytes.length)} bytes skipped` +
+      // AD-8: scenario advice only for a sample; a user's file gets advice about the file.
+      setStatus(isSample && result.crcErrors ? `${name}: ${fmt(result.crcErrors)} CRC failures. Received checksums differ from the C/Wasm calculation. Choose Normal heartbeat to compare.` :
+        `No supported MAVLink frames found in ${name}: ${fmt(result.skippedBytes)} of ${fmt(bytes.length)} bytes skipped` +
+        (result.crcErrors ? `, ${fmt(result.crcErrors)} candidates failed CRC` : "") +
         (result.unsupported ? `, ${fmt(result.unsupported)} candidates with message ids outside the pinned dialects` : "") +
-        ". Open a .tlog or raw MAVLink v1/v2 capture.", true);
+        ". Check the Format setting, or open a .tlog or raw MAVLink v1/v2 capture.", true);
     } else {
       setStatus(`${name} loaded.`);
     }
@@ -742,6 +780,7 @@ async function run(bytes, name, isSample) {
 // previous result's status is never shown while a new load is running.
 async function loadSample() {
   if (state.busy) return;
+  leaveScenario();
   const sessionNonce = getSession()?.nonce;
   const epoch = workspaceEpoch;
   const current = () => epoch === workspaceEpoch && sessionCurrent(sessionNonce);
@@ -780,6 +819,7 @@ async function openFile(file) {
     return;
   }
   if (state.busy) return;
+  leaveScenario();
   state.abort = null;
   setBusy(true);
   setStatus(`Reading ${file.name}…`);
@@ -816,32 +856,40 @@ function renderCapture() {
     dd.className = cls || "";
     dd.replaceChildren(main, ...(sub ? [el("span", { class: "sub", text: sub })] : []));
   };
-  set("m-frames", fmt(r.validFrames), `${fmt(r.messages.length)} message type${r.messages.length === 1 ? "" : "s"}`);
+  const types = r.messages.filter((m) => m.count > 0).length; // finding 5: rejected-only IDs are not message types seen
+  set("m-frames", fmt(r.validFrames), `${fmt(types)} message type${types === 1 ? "" : "s"}`);
   set("m-crc", fmt(r.crcErrors), "checksum did not match", r.crcErrors ? "bad" : "");
   set("m-gaps", fmt(r.gaps), `~${fmt(r.missingFrames)} frames missing if packets arrived in order; ` +
     `${fmt(r.duplicates)} duplicate, ${fmt(r.reorders)} out of order`, r.gaps ? "warn" : "");
   set("m-skipped", fmt(r.skippedBytes), `of ${fmt(r.byteLength)} bytes`);
   set("m-unsupported", fmt(r.unsupported), "unknown message id: not checked, not counted as corrupt");
   set("m-rejects", fmt(r.rejects), r.timestampArtifacts ? `incompat flags; ${fmt(r.timestampArtifacts)} 0xFD bytes inside timestamps ignored` : "unsupported incompat flags");
-  set("m-duration", timeMode() ? `${((r.endTs - r.firstTs) / 1e6).toFixed(1)} s` : "n/a",
-    timeMode() ? new Date(r.firstTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "no timestamps in raw streams");
+  set("m-duration", timeMode() ? `${spanS()} s` : "n/a",
+    !timeMode() ? (r.format === "tlog" ? "no usable .tlog record timestamps" : "raw streams carry no timestamps")
+      : clockText() || new Date(r.firstTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC",
+    clockText() ? "warn" : "");
   $("view-frames").textContent = `Inspect ${fmt(rowIndex(r).length)} frames`;
   renderMessages();
 }
 
 function renderMessages() {
   const r = state.result;
-  const hz = (v) => (Number.isNaN(v) || r.timestampReversals ? "n/a" : v.toFixed(2));
-  const rows = r.messages.map((m) => {
+  const hz = (v) => (Number.isNaN(v) ? "n/a" : v.toFixed(2));
+  const clock = timeMode() ? clockOf() : null;
+  $("msg-rates-note").hidden = !(clock && (clockText() || r.unlistedFrames));
+  $("msg-rates-note").textContent = clock ? [clockText() ? `Rates use the same record-order time as the duration: ${clockText()}.` : "", r.unlistedFrames ? `Rates cover the first ${fmt(r.frameCount)} retained frames.` : ""].filter(Boolean).join(" ") : "";
+  // Finding 5: a message id seen only on rejected candidates (count 0) is not a message type; its header is
+  // untrusted. Those candidates stay in the CRC and unsupported counts and the CRC failed filter.
+  const rows = r.messages.filter((m) => m.count > 0).map((m) => {
     const many = m.sources.length > 1;
     return el("tr", {},
       el("td", { class: "num", text: m.msgid }),
       el("td", {}, el("a", { href: buildHash("frames", { msg: m.msgid }), text: m.name || `id ${m.msgid}` })),
       el("td", { class: "num", text: fmt(m.count) }),
-      el("td", { class: "num", text: many ? `${hz(m.rateHz)} all` : hz(m.rateHz) }),
+      el("td", { class: "num", text: many ? `${hz(clock ? clock.rate(m) : NaN)} all` : hz(clock ? clock.rate(m) : NaN) }),
       el("td", { class: "num" + (m.crcErrors ? " bad" : ""), text: fmt(m.crcErrors) }),
       el("td", { class: "sources" }, ...m.sources.map((x) => el("span", { class: "src",
-        text: many ? `${x.sysid}:${x.compid} at ${hz(x.rateHz)} Hz` : `${x.sysid}:${x.compid}` }))));
+        text: many ? `${x.sysid}:${x.compid} at ${hz(clock ? clock.rate(x) : NaN)} Hz` : `${x.sysid}:${x.compid}` }))));
   });
   if (!rows.length) rows.push(el("tr", {}, el("td", { colspan: 6, class: "muted", text: "No valid MAVLink frames in this capture." })));
   $("msg-table").querySelector("tbody").replaceChildren(...rows);
@@ -849,8 +897,7 @@ function renderMessages() {
 
 function fillMessageFilter() {
   const r = state.result;
-  const ids = new Set(r.messages.map((m) => m.msgid));
-  for (const it of r.issues) if (CANDIDATE_KINDS.has(it.kind)) ids.add(it.msgid);
+  const ids = new Set(r.messages.filter((m) => m.count > 0).map((m) => m.msgid));
   $("msg-filter").replaceChildren(el("option", { value: "", text: "All messages" }),
     ...[...ids].sort((a, b) => a - b).map((id) => el("option", { value: String(id), text: `${msgLabel(id)} (${id})` })));
 }
@@ -871,8 +918,8 @@ function noteText(info) {
 }
 
 function currentRows(p) {
-  const key = `${p.check}|${p.msg}`;
-  if (state.rowsKey !== key || !state.rows) { state.rows = filterRows(state.result, p.check, p.msg); state.rowsKey = key; }
+  const key = `${p.check}|${p.msg}|${p.q}`;
+  if (state.rowsKey !== key || !state.rows) { state.rows = filterRows(state.result, p.check, p.msg, p.q); state.rowsKey = key; }
   return state.rows;
 }
 
@@ -904,13 +951,15 @@ function renderFrames(route) {
     c(r.gaps, "sequence gaps"), c(r.skippedBytes, "skipped bytes"));
   for (const b of document.querySelectorAll(".chip")) b.setAttribute("aria-pressed", String(b.dataset.check === p.check));
   $("msg-filter").value = p.msg === null ? "" : String(p.msg);
-  $("clear-filters").hidden = p.check === "all" && p.msg === null;
+  // Sync the box only when the URL's filter changed (Back, Forward, links), so unsent typing is kept.
+  if ($("frame-filter").dataset.q !== (p.q || "")) $("frame-filter").value = $("frame-filter").dataset.q = p.q || "";
+  $("clear-filters").hidden = p.check === "all" && p.msg === null && !p.q;
 
   const rows = currentRows(p);
-  if (p.check === "crc" && rows.length > 0) markQuickStep(1);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   let page = Math.min(p.page, pages) - 1;
   const sel = route.screen === "details" ? route.index : -1;
+  if ((p.check === "crc" && rows.length > 0) || (sel >= 0 && issuePositions(r).includes(sel))) markQuickStep(1);
   if (sel >= 0) { const k = rows.indexOf(sel); if (k >= 0) page = Math.floor(k / PAGE); }
   state.page = page;
   renderList(rows, page, sel, p);
@@ -945,25 +994,30 @@ function renderList(rows, page, sel, p) {
     const link = el("a", { href: buildHash("details", { ...p, index: pos, tab: p.tab, f: null }), "aria-current": isSel ? "true" : null,
       "data-pos": pos, onkeydown: onRowKey, onclick: () => { if (WIDE.matches) state.keepFocusNext = true; } }, msgLabel(info.msgid));
     const note = noteText(info);
-    trs.push(el("tr", { class: isSel ? "selected" : null, "data-off": info.off, "data-pos": pos },
+    trs.push(el("tr", { class: isSel ? "selected" : null, "data-off": info.off, "data-pos": pos, "aria-rowindex": k + 2 },
       el("td", { class: "check" }, el("span", { class: `check-${info.check}`, text: CHECK_TEXT[info.check] })),
       el("td", { class: "msg" }, link),
-      el("td", { class: "num", text: relTime(info.ts) || "–" }),
+      el("td", { class: "num", text: rowTime(info) || "–" }),
       el("td", { class: "num mono", text: String(info.off) }),
       el("td", { text: `${info.sysid}:${info.compid}` }),
       el("td", { class: "num", text: String(info.seq) }),
-      el("td", { class: info.seqIssue ? "note-seq" : null, text: note })));
+      el("td", { class: info.seqIssue ? "note-seq" : null }, el("span", { class: "note-text", title: note || null, text: note }))));
   }
   if (!trs.length) {
     trs.push(el("tr", {}, el("td", { colspan: 7 },
-      el("span", { text: p.check === "all" && p.msg === null ? "No frames to show." : "No rows match these filters. " }),
-      p.check === "all" && p.msg === null ? null : el("button", { type: "button", class: "btn", onclick: clearFilters, text: "Clear filters" }))));
+      el("span", { text: p.check === "all" && p.msg === null && !p.q ? "No frames to show." : "No rows match these filters. " }),
+      p.check === "all" && p.msg === null && !p.q ? null : el("button", { type: "button", class: "btn", onclick: clearFilters, text: "Clear filters" }))));
   }
   const ae = document.activeElement;
   const hadFocus = ae && ae.closest && ae.closest("#frame-table") ? ae.dataset.pos : null;
   $("frame-table").querySelector("tbody").replaceChildren(...trs);
+  $("frame-table").setAttribute("aria-rowcount", String(rows.length + 1)); // finding 9: the whole list, not this page
   const selLink = document.querySelector('#frame-table a[aria-current="true"]');
-  if (selLink) selLink.closest("tr").scrollIntoView({ block: "nearest" });
+  if (selLink) {
+    // AD-10: keep the selected row in view; repeat after layout, since the analyzer grid sizes the list late.
+    const row = selLink.closest("tr"); row.scrollIntoView({ block: "nearest" });
+    requestAnimationFrame(() => { if (row.isConnected) row.scrollIntoView({ block: "nearest" }); });
+  }
   // Re-rendering replaces the links; keep keyboard focus on the same row.
   if (hadFocus !== null && hadFocus !== undefined) document.querySelector(`#frame-table a[data-pos="${hadFocus}"]`)?.focus({ preventScroll: true });
 }
@@ -984,25 +1038,35 @@ function onRowKey(ev) {
   document.querySelector(`#frame-table a[data-pos="${pos}"]`)?.focus();
 }
 
-function setFilters(check, msg) {
+function setFilters(check, msg, q = state.route.params.q) {
   const p = state.route.params;
-  navigate(buildHash("frames", { ...p, check, msg, page: 1 }), { replace: true, keepFocus: true });
+  // A typed filter is a deliberate step, so Back undoes it; chip and menu changes replace the entry.
+  navigate(buildHash("frames", { ...p, check, msg, q: q || null, page: 1 }), { replace: (q || null) === (p.q || null), keepFocus: true });
 }
 function clearFilters() {
-  setFilters("all", null);
+  setFilters("all", null, null);
   document.querySelector('.chip[data-check="all"]').focus();
 }
 
 function goToRow(pos) {
   const p = state.route.params;
   const rows = currentRows(p);
-  const params = rows.indexOf(pos) >= 0 ? p : { ...p, check: "all", msg: null };
+  const params = rows.indexOf(pos) >= 0 ? p : { ...p, check: "all", msg: null, q: null };
   navigate(buildHash("details", { ...params, index: pos, f: null }), { keepFocus: WIDE.matches });
 }
 
 function stepIssue(dir) {
-  const issues = issuePositions(state.result);
-  if (!issues.length) return;
+  const all = issuePositions(state.result);
+  if (!all.length) return;
+  // With a filter on, step through the issues it shows; never clear the user's filter to reach one.
+  const p = state.route.params;
+  const filtered = p.check !== "all" || p.msg !== null || !!p.q;
+  const rows = currentRows(p);
+  const issues = filtered ? all.filter((x) => rows.indexOf(x) >= 0) : all;
+  if (!issues.length) {
+    setStatus(`No issues match the current filter. Clear filters to step through all ${fmt(all.length)} issues.`);
+    return;
+  }
   const cur = state.route.screen === "details" ? state.route.index : -1;
   let target = null;
   if (dir > 0) target = issues.find((x) => x > cur);
@@ -1014,7 +1078,10 @@ function stepIssue(dir) {
 // ---------- timeline ----------
 function xOf(ts, off, frameIndex = null) {
   const r = state.result;
-  if (timeMode() && !Number.isNaN(ts)) return (ts - r.firstTs) / (r.endTs - r.firstTs);
+  if (timeMode() && frameIndex !== null && Number.isFinite(frameIndex) && r.frameCount) {
+    const v = clockOf().t[Math.min(Math.max(frameIndex, 0), r.frameCount - 1)];
+    if (!Number.isNaN(v)) return Math.min(1, Math.max(0, v / clockOf().duration));
+  }
   if (frameIndex !== null && Number.isFinite(frameIndex)) return r.frameCount ? frameIndex / r.frameCount : 0;
   return r.byteLength ? off / r.byteLength : 0;
 }
@@ -1024,10 +1091,9 @@ function densityBins(count) {
   if (r.bins && r.bins.length === count) return r.bins;
   const bins = new Uint32Array(count);
   const useTime = timeMode();
-  const { ts, off } = r.frames;
-  const span = useTime ? r.endTs - r.firstTs : r.frameCount || 1;
+  const t = useTime ? clockOf().t : null;
   for (let i = 0; i < r.frameCount; i++) {
-    const v = useTime && !Number.isNaN(ts[i]) ? (ts[i] - r.firstTs) / span : i / (r.frameCount || 1);
+    const v = useTime && !Number.isNaN(t[i]) ? t[i] / clockOf().duration : i / (r.frameCount || 1);
     const k = Math.floor(v * count);
     bins[k < 0 ? 0 : k >= count ? count - 1 : k]++;
   }
@@ -1071,17 +1137,18 @@ function renderTimeline(sel) {
     const ref = rowIndex(r).at(sel);
     if (ref) {
       const info = rowInfo(r, ref);
-      const x = (xOf(info.ts, info.off, info.frame?.index ?? null) * (w - 8) + 4).toFixed(1);
+      const fi = info.frame ? info.frame.index : Math.min(info.issue.frame, r.frameCount) - 1; // a candidate sits after the frame before it
+      const x = (xOf(info.ts, info.off, fi >= 0 ? fi : 0) * (w - 8) + 4).toFixed(1);
       kids.push(svgEl("line", { class: "cursor", x1: x, x2: x, y1: 0, y2: h }));
     }
   }
   svg.replaceChildren(...kids);
-  const span = timeMode() ? `${((r.endTs - r.firstTs) / 1e6).toFixed(1)} seconds` : `${fmt(r.validFrames)} frame indices`;
+  const span = timeMode() ? `${spanS()} seconds` : `${fmt(r.validFrames)} frame indices`;
   $("timeline-desc").textContent = `Timeline over ${span}: ${fmt(r.validFrames)} valid frames, ${fmt(r.crcErrors)} CRC failures, ${fmt(r.unsupported)} unsupported message ids, ` +
     `${fmt(r.gaps)} sequence gaps, ${fmt(r.duplicates + r.reorders)} duplicate or out-of-order sequence numbers. Use Previous issue and Next issue to step through them.`;
   $("axis-start").textContent = timeMode() ? "0 s" : "0";
-  $("axis-unit").textContent = timeMode() ? "untrusted .tlog record time since first frame" : "frame index (no usable monotonic record timestamps)";
-  $("axis-end").textContent = timeMode() ? `${((r.endTs - r.firstTs) / 1e6).toFixed(1)} s` : fmt(r.validFrames);
+  $("axis-unit").textContent = !timeMode() ? "frame index (no usable record timestamps)" : clockText() ? `untrusted .tlog record time since first frame; ${clockText()}` : "untrusted .tlog record time since first frame";
+  $("axis-end").textContent = timeMode() ? `${spanS()} s` : fmt(r.validFrames);
   const health = buildLinkHealthTimeline(r);
   $("link-health-axis").textContent = `Axis: ${health.axis}. Rates are valid parser frames per interval, not a radio arrival-rate measurement.`;
   const frameRows = rowIndex(r);
@@ -1179,7 +1246,7 @@ function renderDetail(route) {
     d("Message", `${msgLabel(info.msgid)} (id ${info.msgid})`),
     d("Offset", el("span", { class: "mono", text: String(info.off) })),
     d("Length", `${info.flen} bytes`),
-    d("Time", relTime(info.ts) ? `${relTime(info.ts)} s` : "no timestamp"),
+    d("Time", rowTime(info) ? `${rowTime(info)} s` : "no timestamp"),
     d("Sys:Comp", `${info.sysid}:${info.compid}`),
     d("Seq", String(info.seq)),
     d("Row", fmt(route.index)));
@@ -1655,7 +1722,7 @@ function clearSensitiveMemory() {
   serialControls?.clearForLogout().catch(() => {});
   Object.assign(state, { result: null, bytes: null, name: "", isSample: false, busy: false, original: null, sourceScope: null, scenarioId: null, observations: null, observationResult: null, rows: null, rowsKey: "", anatomy: null, route: null, prevRoute: null, page: 0 });
   setBusy(false);
-  $("file").value = ""; $("format").value = "auto";
+  $("file").value = ""; $("format").value = "auto"; formatBeforeScenario = null;
   $("custom-dialect-file").value = ""; $("custom-dialect-includes").value = "";
   $("capture-result").hidden = true; $("frame-table").tBodies[0].replaceChildren(); $("detail").hidden = true;
   for (const id of ['source', 'frames-counts', 'detail-title', 'detail-summary', 'crc-compare', 'detail-notes', 'panel-header', 'panel-decoded', 'hex', 'field-status', 'timeline', 'timeline-cap', 'link-health-limitations', 'page-info', 'share-preview', 'print-report-page', 'mutation-status', 'overview-values']) $(id)?.replaceChildren();
@@ -1763,7 +1830,7 @@ async function inspectRealCapture() {
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!current()) return;
     if (bytes.length !== 5865472) throw new Error('The bundled sample size did not match its provenance record.');
-    $('format').value = 'auto';
+    leaveScenario(); $('format').value = 'auto';
     const accepted = await run(bytes, 'real-flight-redacted.tlog', false);
     if (!current()) return;
     if (!accepted) throw new Error('The sample could not be parsed. The C/Wasm parser status has the details.');
@@ -2178,6 +2245,7 @@ function wire() {
       if (!current()) return;
       if (state.busy) throw new Error('Finish or cancel the current parse before opening a saved input.');
       state.parser.setCustomExtras(dialect?.pairs || new Uint32Array()); state.customDialect = dialect; state.customDialectSources = sources;
+      leaveScenario();
       $('format').value = ['raw', 'tlog'].includes(saved.payload.source?.format) ? saved.payload.source.format : 'auto';
       navigate('/workbench');
       const ok = await run(bytes, String(saved.payload.source?.name || saved.title).slice(0, 200), !!saved.payload.source?.synthetic);
@@ -2268,7 +2336,7 @@ function wire() {
     },
     async inspectCapture(bytes, scope) {
       if (state.busy) throw new Error('Finish or cancel the current file analysis, then capture another serial tail.');
-      $('format').value = 'raw';
+      leaveScenario(); $('format').value = 'raw';
       if (await run(bytes, 'live-tail.raw', false)) {
         state.sourceScope = scope;
         state.original = { bytes, name: 'live-tail.raw', isSample: false };
@@ -2316,11 +2384,10 @@ function wire() {
   $('scenario-select').replaceChildren(...SCENARIOS.map(scenario => el('option', { value: scenario.id, text: scenario.label })));
   $('scenario-select').addEventListener('change', event => { $('scenario-preview').textContent = scenarioById(event.target.value).preview; });
   $('run-scenario').addEventListener('click', () => loadScenario($('scenario-select').value));
-  $('dismiss-scenario-guide').addEventListener('click', () => { $('scenario-guide').open = false; $('scenario-guide').querySelector('summary').focus(); });
   $('scenario-drawer').addEventListener('toggle', () => { if (!$('scenario-drawer').hidden) render({ keepFocus: true }); });
   $('reset-scenario').addEventListener('click', () => {
     if (state.busy || !state.scenarioId) return;
-    clearScenarioSelection();
+    leaveScenario();
     sampleAttemptSession = getSession()?.nonce;
     Object.assign(state, { result: null, bytes: null, name: '', isSample: false, original: null, sourceScope: null, savedReport: null, anatomy: null, rows: null, rowsKey: '' }); window.WorkspaceStore?.capture(null);
     const url = new URL(location.href); url.search = '';
@@ -2366,6 +2433,13 @@ function wire() {
   for (const chip of document.querySelectorAll(".chip")) chip.addEventListener("click", () => setFilters(chip.dataset.check, state.route.params.msg));
   $("msg-filter").addEventListener("change", (e) => setFilters(state.route.params.check, e.target.value === "" ? null : Number(e.target.value)));
   $("clear-filters").addEventListener("click", clearFilters);
+  $("frame-filter").addEventListener("change", (e) => setFilters(state.route.params.check, state.route.params.msg, e.target.value.trim()));
+  // AD-10: a click anywhere on a row selects it, as its Message link does.
+  $("frame-table").tBodies[0].addEventListener("click", (e) => {
+    if (e.target.closest("a, button") || String(getSelection?.() || "")) return; // a drag that selects text is not a click
+    const link = e.target.closest("tr[data-pos]")?.querySelector("a");
+    if (link) { link.focus({ preventScroll: true }); link.click(); }
+  });
   const page = (step, self, other) => {
     const p = state.route.params;
     navigate(buildHash("frames", { ...p, page: state.page + 1 + step }), { replace: true, keepFocus: true });

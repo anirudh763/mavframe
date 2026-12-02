@@ -518,6 +518,9 @@ test("landing offers no Log in or Create account; the unlinked auth routes still
   await page.waitForFunction(() => document.title === "Mavframe · MAVLink capture inspection");
   assert.equal(await page.locator("#screen-landing").getByRole("link", { name: /^(Log in|Create account)$/ }).count(), 0);
   assert.equal(await page.locator(".landing-header").getByRole("link", { name: /^(Log in|Create account)$/ }).count(), 0);
+  // The auth routes render only in server mode (AD-5): serve the page with the marker the server injects.
+  await page.route((u) => new URL(u).pathname === "/", async (route) => { const response = await route.fetch(); route.fulfill({ response, body: (await response.text()).replace("<head>", '<head><meta name="server-persistence" content="enabled">') }); });
+  await page.reload();
   for (const [hash, title] of [["#/login", "Log in · Mavframe"], ["#/signup", "Create profile · Mavframe"]]) {
     await page.goto(base + hash);
     await page.waitForFunction((expected) => document.title === expected, title);

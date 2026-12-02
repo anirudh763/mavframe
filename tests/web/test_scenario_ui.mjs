@@ -23,6 +23,7 @@ test('first-load preview, all actual scenarios, checksum details, reset and keyb
   const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1440, height: 1000 } });
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto(base + 'workbench');
+  await page.locator('#scenario-drawer > summary').click(); // AD-8: closed until opened
   assert.match(await page.locator('#scenario-preview').innerText(), /Two heartbeats/);
   assert.equal(await page.locator('#scenario-result').isVisible(), false);
   await page.locator('#run-scenario').focus(); await page.keyboard.press('Enter'); await done(page);

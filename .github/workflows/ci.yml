@@ -120,10 +120,14 @@ jobs:
         # test_auxiliary_privacy, test_workspace and test_workspace_races need the
         # local persistence server. test_crawl checks a first visit to the hosted UI.
         run: >-
-          node --test --test-concurrency=1 tests/web/test_crawl.mjs tests/web/test_pages_scenarios.mjs
+          node --test --test-concurrency=1 tests/web/test_crawl.mjs tests/web/test_capture_first.mjs tests/web/test_pages_scenarios.mjs
           tests/web/test_custom_dialect.mjs tests/web/test_link_health.mjs
           tests/web/test_local_profile.mjs tests/web/test_private_operations.mjs tests/web/test_product_routes.mjs
           tests/web/test_scenario_ui.mjs tests/web/test_scenarios.mjs tests/web/test_sync_provider.mjs
+      - name: Product routes in server mode (Reports, Settings, System titles; offline health failures)
+        env:
+          MAVFRAME_SERVER_MODE: "1"
+        run: node --test --test-concurrency=1 tests/web/test_product_routes.mjs
 
   http-runtime:
     runs-on: ubuntu-latest
