@@ -56,6 +56,18 @@ test("1: at 1280x800, from Inspect frames on the Workbench, the first row is at 
   await context.close();
 });
 
+for (const [w, h] of [[1440, 900], [1280, 800], [390, 844]]) {
+  test(`1: at ${w}x${h} the focused Skip to rows sits just under the Frames heading`, async () => {
+    const { context, p } = await page(w, h);
+    await p.goto(base + "#/frames"); await waitParsed(p, "sample-flight.tlog");
+    await p.locator("#h-frames").focus(); await p.keyboard.press("Tab");
+    const [hb, sb] = await p.evaluate(() => ["h-frames", "skip-to-rows"].map((id) => document.getElementById(id).getBoundingClientRect().toJSON()));
+    assert.ok(sb.top >= hb.bottom - 1 && sb.top <= hb.bottom + 60, `heading bottom ${hb.bottom}, button top ${sb.top}`);
+    assert.ok(sb.width < w / 2, `button width ${sb.width}`);
+    await context.close();
+  });
+}
+
 test("2: the capture screen is called Workbench on the hash route, the path route and in the breadcrumb", async () => {
   const { context, p } = await page(1280, 800);
   for (const url of ["#/capture", "workbench", "#/login"]) {

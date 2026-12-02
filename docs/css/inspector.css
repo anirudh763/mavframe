@@ -231,6 +231,8 @@ body.analyzer-mode #screen-frames { flex: 1; min-height: 0; display: grid; colum
 body.analyzer-mode #frames-body, body.analyzer-mode .analyzer { display: contents; }
 body.analyzer-mode #screen-frames > h1 { grid-area: h1; margin-bottom: 4px; }
 body.analyzer-mode #frames-empty { grid-area: counts; }
+/* The focused Skip to rows sits over the counts row, just under the heading, instead of auto-placing below the list. */
+body.analyzer-mode #skip-to-rows:focus { grid-area: counts; justify-self: start; align-self: start; position: relative; z-index: 2; }
 body.analyzer-mode .counts { grid-area: counts; margin-bottom: 4px; gap: 2px 16px; }
 body.analyzer-mode .timeline-box { grid-area: timeline; margin: 4px 0; }
 body.analyzer-mode #timeline { height: 40px; }
