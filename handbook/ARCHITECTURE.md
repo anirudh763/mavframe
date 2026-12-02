@@ -76,8 +76,13 @@ hand. CI regenerates and diffs the first two plus `sample-flight.tlog` and `samp
 Binds: `docs/`, any hosting config. Prevents: uploads, telemetry or server calls that a static host cannot back.
 Rule: the hosted UI makes no request carrying capture data and no request to `/api/*`, health endpoints or a sync
 provider; those belong to the local serving process. Server mode exists only when that process injects
-`<meta name="server-persistence" content="enabled">`. Without it, no view fetches health or API endpoints and no copy
-mentions a server. A static host must not rewrite `/api/*` to the app shell.
+`<meta name="server-persistence" content="enabled">`. Without it (static hosting), the server views are gated, not
+deleted: their code, tests and routes stay; no view fetches health or API endpoints and no copy mentions a server;
+direct URLs to `/reports`, `/settings` and `/system` (and `#/reports`, `#/settings`) redirect to the Workbench, and the
+hosting rewrites still answer those paths with the app shell so old links work. The browser-only local-profile
+screens (`#/login`, `#/signup`, `#/profile`, `#/saved`) stay reachable by URL and unlinked; they make no request and
+mention no server, and their optional sync provider sends nothing until the user configures it. With the marker, every
+server view works as before. A static host must not rewrite `/api/*` to the app shell.
 
 **AD-6. Shipped `docs/` changes bump the service-worker cache.**
 Binds: every PR touching `docs/`. Prevents: installed clients keeping stale assets. Rule: increment `CACHE` in
