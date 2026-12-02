@@ -110,13 +110,13 @@ script ran against this branch behind a local server that applies `vercel.json`.
 
 | Persona and job | Production (before) | This branch (after) |
 |---|---|---|
-| Phone hobbyist: open a `.tlog`, read the result | summary starts at 765 px, below Custom message definitions, Live radio and Fuzz | **557 px**, right after the status; the tools follow the result |
+| Phone hobbyist: open a `.tlog`, read the result | summary starts at 765 px on `/workbench` (847 px on `#/capture`), below Custom message definitions, Live radio and Fuzz | **557 px** on `/workbench` (639 px on `#/capture` in the test harness; Fable measured 669 px there), right after the status; the tools follow the result |
 | Phone hobbyist: scan Anomalies | frame list 984 px wide in a 356 px region | **356 of 356**; Check, Message and Note, names break after `_` |
 | PX4 developer: type `33` in Filter rows | 11 rows, no reason given for the odd one | same 11 rows, and "33 matches rows with message id 33 (GLOBAL_POSITION_INT) or that start at byte offset 33." |
 | PX4 developer: Export JSON of the damaged log | 43 message types, 7 with zero valid frames | **36**, and the 7 under `rejected_only_message_ids` |
-| PX4 developer: two-record log, second time earlier | "no usable .tlog record timestamps" | "1 timestamp reversal: record times never move forward, so there is no duration" |
+| PX4 developer: two-record log, second time earlier, or 1 day later | "no usable .tlog record timestamps" | "1 timestamp reversal: no step between records counts as time, so there is no duration" (or "1 jump over 60 s: ..."), warning style |
 | Keyboard user: filter help | input has no description | `aria-describedby="filter-note"` |
-| Maintainer: 9 routes, console, failed requests, server calls | 0 errors, 0 failed requests, 0 `/api` or health calls; CACHE -37 | same, CACHE -38 |
+| Maintainer: 9 routes, console, failed requests, server calls | 0 errors, 0 failed requests, 0 `/api` or health calls; CACHE -37 | same, CACHE -39 |
 
 Persona notes:
 

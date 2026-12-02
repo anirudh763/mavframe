@@ -13,7 +13,8 @@ export async function buildCaptureReport({ result: r, bytes, fileName, isSample 
   const untrusted = !!(r.timestampReversals || jumps);
   const duration = !untrusted && r.endTs > r.firstTs ? (r.endTs - r.firstTs) / 1e6 : null;
   return {
-    schema: 'mavframe-capture/1',
+    // /2: `messages` holds only types with valid frames; rejected-only ids are in `rejected_only_message_ids`.
+    schema: 'mavframe-capture/2',
     tool: { name: 'mavframe', version: MAVFRAME_VERSION, parser: 'src/mavframe.c compiled to WebAssembly' },
     source: { name: fileName, bytes: bytes.length, sha256: r._sha256, format: r.format, synthetic: !!isSample, scope: source || 'selected local file' },
     settings: { format: r.format, dialect: customDialectName || 'Pinned common and ArduPilotMega definitions', raw_payloads: 'omitted' },

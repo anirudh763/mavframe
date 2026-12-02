@@ -135,11 +135,12 @@ function clockText() {
   const parts = [reversals ? `${fmt(reversals)} timestamp reversal${reversals === 1 ? "" : "s"}` : "", jumps ? `${fmt(jumps)} jump${jumps === 1 ? "" : "s"} over ${MAX_RECORD_STEP_US / 1e6} s` : ""].filter(Boolean);
   return `${parts.join(" and ")} not counted; record-order time, not flight time`;
 }
-// Why a capture has no time axis, naming reversals when they are the cause.
+// Why a capture has no time axis, naming reversals or jumps when they are the cause.
 function noTimeText(r) {
   if (r.format !== "tlog") return "raw streams carry no timestamps";
-  const n = r.timestampReversals;
-  return n ? `${fmt(n)} timestamp reversal${n === 1 ? "" : "s"}: record times never move forward, so there is no duration` : "no usable .tlog record timestamps";
+  const n = r.timestampReversals, j = recordClock(r).jumps;
+  const why = [n ? `${fmt(n)} timestamp reversal${n === 1 ? "" : "s"}` : "", j ? `${fmt(j)} jump${j === 1 ? "" : "s"} over ${MAX_RECORD_STEP_US / 1e6} s` : ""].filter(Boolean).join(" and ");
+  return why ? `${why}: no step between records counts as time, so there is no duration` : "no usable .tlog record timestamps";
 }
 // Row time in seconds on that clock; a rejected candidate takes the time of the valid frame before it.
 function rowTime(info) {
@@ -873,7 +874,7 @@ function renderCapture() {
   set("m-duration", timeMode() ? `${spanS()} s` : "n/a",
     !timeMode() ? noTimeText(r)
       : clockText() || new Date(r.firstTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC",
-    clockText() || (!timeMode() && r.timestampReversals) ? "warn" : "");
+    clockText() || (!timeMode() && r.format === "tlog" && (r.timestampReversals || recordClock(r).jumps)) ? "warn" : "");
   $("view-frames").textContent = `Inspect ${fmt(rowIndex(r).length)} frames`;
   renderMessages();
 }
@@ -2236,7 +2237,7 @@ function wire() {
     },
     onLogout() { clearSensitiveMemory(); sampleAttemptSession = getSession()?.nonce; render({ keepFocus: true }); },
     async restore(saved, files, isCurrent) {
-      if (saved.kind !== 'capture' || saved.payload?.schema !== 'mavframe-capture/1' || !files[0] || files[0].size > 32 * 1024 * 1024) throw new Error('This saved run has no supported capture source.');
+      if (saved.kind !== 'capture' || !['mavframe-capture/1', 'mavframe-capture/2'].includes(saved.payload?.schema) || !files[0] || files[0].size > 32 * 1024 * 1024) throw new Error('This saved run has no supported capture source.');
       const epoch = workspaceEpoch;
       const current = () => isCurrent() && epoch === workspaceEpoch;
       await parserReady;

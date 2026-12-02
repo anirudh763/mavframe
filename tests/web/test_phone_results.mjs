@@ -10,7 +10,7 @@ import { loadParser, analyze } from "../../docs/js/core.js";
 import { buildCaptureReport } from "../../docs/js/capture-report.js";
 
 const SAMPLE = path.join(DOCS, "sample/sample-flight.tlog");
-let server, base, browser, parser, sample, frames, twoReversed, truncated, noise;
+let server, base, browser, parser, sample, frames, twoReversed, twoJump, truncated, noise;
 before(async () => {
   ({ server, base } = await startServer());
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
@@ -21,6 +21,9 @@ before(async () => {
   const end = frames.off[1] + frames.flen[1];
   twoReversed = Buffer.from(sample.subarray(0, end));
   twoReversed.writeBigUInt64BE(twoReversed.readBigUInt64BE(frames.off[0] - 8) - 1_000_000n, frames.off[1] - 8);
+  // Two .tlog records, the second stamped 1 day after the first.
+  twoJump = Buffer.from(sample.subarray(0, end));
+  twoJump.writeBigUInt64BE(twoJump.readBigUInt64BE(frames.off[0] - 8) + 86_400_000_000n, frames.off[1] - 8);
   // The sample with its last frame cut in half.
   const last = frames.off.length - 1;
   truncated = sample.subarray(0, frames.off[last] + Math.floor(frames.flen[last] / 2));
@@ -51,6 +54,17 @@ test("1: on a phone the result summary comes before Live radio, Fuzz and custom 
     assert.ok(summary < await top(p, sel), `${sel} is above the summary`);
   }
   assert.ok(summary < 844, `summary starts at ${summary}px, below the first screen`);
+  await context.close();
+});
+
+test("2: a two-record .tlog whose second time is 1 day later names the jump", async () => {
+  const { context, p } = await page(1440, 900);
+  await p.goto(base + "workbench"); await ready(p);
+  await open(p, twoJump, "two-jump.tlog");
+  const text = await p.locator("#m-duration").innerText();
+  assert.match(text, /1 jump over 60 s/);
+  assert.doesNotMatch(text, /no usable/);
+  assert.match(await p.locator("#m-duration").getAttribute("class"), /warn/);
   await context.close();
 });
 
@@ -88,6 +102,7 @@ test("4: exported JSON lists only message types with valid frames; rejected-only
   const result = await analyze(bytes, { parser });
   assert.ok(result.messages.some((m) => m.count === 0), "fixture needs a rejected-only message id");
   const report = await buildCaptureReport({ result, bytes, fileName: "noise.bin" });
+  assert.equal(report.schema, "mavframe-capture/2");
   assert.deepEqual(report.messages, []);
   assert.ok(report.rejected_only_message_ids.length > 0);
   assert.ok(report.rejected_only_message_ids.every((m) => Number.isInteger(m.id) && m.crc_failures >= 1), JSON.stringify(report.rejected_only_message_ids.slice(0, 3)));
@@ -139,7 +154,11 @@ test("edge: opening the same file twice gives the same result and keeps one hist
 test("edge: dark mode with reduced motion at 320 and 390 px: frame list fits and axe passes", async () => {
   for (const width of [320, 390]) {
     const { context, p } = await page(width, 844, { colorScheme: "dark", reducedMotion: "reduce" });
+    // theme.js sets data-theme="light" unless the remembered choice is dark, so set that choice as a user would.
+    await context.addInitScript(() => { try { localStorage.setItem("mavframe_theme_v1", "dark"); } catch {} });
     await p.goto(base + "workbench"); await ready(p);
+    const bg = await p.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).map(Number));
+    assert.ok(bg.every((c) => c < 64), `${width}: body background rgb(${bg}) is not dark`);
     await open(p, SAMPLE);
     await p.goto(base + "#/frames"); await waitParsed(p, "sample-flight.tlog");
     assert.equal(await p.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches && matchMedia("(prefers-reduced-motion: reduce)").matches), true);
