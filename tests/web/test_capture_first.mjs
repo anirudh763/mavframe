@@ -259,3 +259,14 @@ test("edge: keyboard only reaches the filter and the rows from the Frames headin
   assert.ok(n < 25, `Tab presses to the first row: ${n}`);
   await context.close();
 });
+
+test("F2/AD-10: at 390x844 a frame row is in the first screen on Frames and Anomalies", async () => {
+  const { context, p } = await page(390, 844);
+  await p.goto(base + "workbench#/frames"); await waitParsed(p, "sample-flight.tlog");
+  for (const tab of ["Frames", "Anomalies"]) {
+    if (tab !== "Frames") { await p.locator(".product-nav a", { hasText: tab }).click(); await p.waitForURL(/anomalies/); await p.waitForSelector("#frame-table tbody tr"); }
+    const top = await p.locator("#frame-table tbody tr").first().evaluate((tr) => tr.getBoundingClientRect().top);
+    assert.ok(top + 22 < 844, `${tab}: first row at ${Math.round(top)} px`);
+  }
+  await context.close();
+});
