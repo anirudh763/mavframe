@@ -1,7 +1,8 @@
 // Bounded, printable summaries derived only from parser result details already retained in memory.
+import { recordClock } from './core.js';
 export function buildLinkHealthTimeline(result, requestedBins = 12) {
   const binsCount = Math.max(1, Math.min(24, Math.floor(requestedBins) || 12, Math.max(1, result.frameCount)));
-  const useRecordTime = result.format === 'tlog' && !result.timestampReversals && Number.isFinite(result.firstTs) && Number.isFinite(result.endTs) && result.endTs > result.firstTs;
+  const useRecordTime = result.format === 'tlog' && !result.timestampReversals && Number.isFinite(result.firstTs) && Number.isFinite(result.endTs) && result.endTs > result.firstTs && !(result.frames && recordClock(result).jumps);
   const span = useRecordTime ? result.endTs - result.firstTs : Math.max(1, result.frameCount);
   const bins = Array.from({ length: binsCount }, (_, index) => ({
     index, validFrames: 0, crcFailures: 0, unsupportedFrames: 0, sequenceDiscontinuities: 0, timestampReversals: 0, missingEstimate: 0,

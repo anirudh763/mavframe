@@ -78,7 +78,8 @@ Rule: the hosted UI makes no request carrying capture data and no request to `/a
 provider; those belong to the local serving process. Server mode exists only when that process injects
 `<meta name="server-persistence" content="enabled">`. Without it (static hosting), the server views are gated, not
 deleted: their code, tests and routes stay; no view fetches health or API endpoints and no copy mentions a server;
-direct URLs to `/reports`, `/settings` and `/system` (and `#/reports`, `#/settings`) redirect to the Workbench, and the
+direct URLs to `/reports`, `/settings` and `/system` are replaced with `/workbench`, and `#/reports` and `#/settings`
+with `#/capture` (the Workbench), so the address bar always names the view shown; the
 hosting rewrites still answer those paths with the app shell so old links work. The local-profile and sync screens
 (`#/login`, `#/signup`, `#/profile`, `#/saved`) land on `#/capture`. With the marker, every one of these views works as
 before; their tests serve the page with the marker. A static host must not rewrite `/api/*` to the app shell.
@@ -111,16 +112,20 @@ without horizontal scrolling; the selected row is scrolled into view; clicking a
 filter (`q` in the URL) matches message name, `sys:comp` or byte offset, combined with the check and message filters.
 Filtering is done by `filterRows` over parser output, never by re-parsing.
 
-**AD-11. Degraded timestamps are labelled, not dropped.**
-Binds: `app.js` (`timeMode`, Capture summary, message rates, timeline).
-Prevents: one reversed `.tlog` timestamp turning every time and rate into "n/a" with no reason. Rule: a `.tlog` keeps
-time mode when its first and last record times span a positive interval (first and last, not earliest and latest,
-so one corrupted record time cannot stretch the span; out-of-range records are clamped on the timeline); reversals are counted and shown next to the
-duration and rates ("N timestamp reversals; times are record order, not flight time"). Rates are shown with that
-label. Time mode is off only when no record has a plausible timestamp, and then the reason names the actual cause
-(raw stream, or no usable timestamps) rather than "raw streams" for a `.tlog`. Exported reports (`capture-report.js`), link-health bins and
-scenario rate checks stay conservative: with any reversal they report no duration or rate and record the reversal
-count, so evidence files never carry an approximate rate.
+**AD-11. Degraded timestamps are labelled, not dropped or stretched.**
+Binds: `core.js` (`recordClock`; `analyze` records each message's and sender's first and last retained frame), `app.js` (`timeMode`, Capture summary, message rates, row times, timeline),
+`capture-report.js`, `link-health.js`. Prevents: one reversed `.tlog` record time turning every time and rate into
+"n/a", and one far-off record time stretching the duration and shrinking every rate. Rule: the UI measures `.tlog`
+time with one record-order clock over the retained frames. A record adds time only when it is 0 to 60 s after the
+last accepted record time; a reversal or a larger jump adds nothing. If the next record continues from the odd
+record, the log resumed there (the gap is not counted); if it continues from the old time, the odd record was a
+single corrupted value. Duration, row times, timeline positions and every message and sender rate come from this
+clock, so a rate times the duration it covers matches the frame count. The duration names what it left out
+("N timestamp reversals and M jumps over 60 s not counted; record-order time, not flight time") with a warning style,
+and the rates note repeats it. Time mode is off only when fewer than two retained frames carry a time or the clock
+spans nothing, and the reason names the cause (raw stream, or no usable `.tlog` timestamps). Exported reports,
+link-health bins and scenario rate checks stay conservative: with any reversal or jump over 60 s they report no
+duration or rate and record the reversal and jump counts, so evidence files never carry an approximate rate.
 
 ## Seed (true today, owned by the code)
 

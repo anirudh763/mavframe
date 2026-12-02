@@ -9,7 +9,7 @@ import path from "node:path";
 import { chromium, startServer, DOCS, waitParsed, axeViolations } from "./browser.mjs";
 import { loadParser, analyze } from "../../docs/js/core.js";
 
-let server, base, browser, reversed, outlier, noise;
+let server, base, browser, reversed, outlier, noise, lastBefore, lastPlusDay, damaged;
 before(async () => {
   ({ server, base } = await startServer());
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
@@ -22,6 +22,13 @@ before(async () => {
   // A damaged .tlog: one record time corrupted about 31 years into the future (a second reversal follows it).
   outlier = Buffer.from(reversed);
   outlier.writeBigUInt64BE(outlier.readBigUInt64BE(at(60)) + 10n ** 15n, at(60));
+  // The last record 1 s before the first, and 1 day after the one before it.
+  const last = r.frameCount - 1;
+  lastBefore = Buffer.from(sample); lastBefore.writeBigUInt64BE(lastBefore.readBigUInt64BE(at(0)) - 1_000_000n, at(last));
+  lastPlusDay = Buffer.from(sample); lastPlusDay.writeBigUInt64BE(lastPlusDay.readBigUInt64BE(at(last - 1)) + 86_400_000_000n, at(last));
+  // A damaged .tlog: one payload byte flipped in every 7th frame, so those frames fail CRC.
+  damaged = Buffer.from(sample);
+  for (let i = 3; i < r.frameCount; i += 7) damaged[r.frames.off[i] + 10] ^= 0x5a;
   // Deterministic random bytes (not MAVLink).
   noise = Buffer.alloc(4096); let s = 12345;
   for (let i = 0; i < noise.length; i++) { s = (s * 1103515245 + 12345) >>> 0; noise[i] = s >>> 24; }
@@ -146,8 +153,13 @@ test("F2/AD-10: the text filter matches name, sys:comp and offset, survives relo
   const senders = await p.locator("#frame-table tbody td:nth-child(5)").allTextContents();
   assert.ok(senders.length > 0 && senders.every((x) => x === "1:1"), senders.join(","));
   const off = await p.locator("#frame-table tbody td:nth-child(4)").first().textContent();
-  await p.getByLabel("Filter rows").fill(off); await p.getByLabel("Filter rows").press("Enter");
+  await p.getByLabel("Filter rows").fill(`0x${Number(off).toString(16).toUpperCase()}`); await p.getByLabel("Filter rows").press("Enter");
   await p.waitForFunction((o) => [...document.querySelectorAll("#frame-table tbody td:nth-child(4)")].map((t) => t.textContent).join() === o, off);
+  // A bare number is a message id (0 is HEARTBEAT; no .tlog frame starts at byte 0).
+  await p.getByLabel("Filter rows").fill("0"); await p.getByLabel("Filter rows").press("Enter");
+  await p.waitForFunction(() => /q=0(&|$)/.test(location.hash));
+  const ids = await p.locator("#frame-table tbody td.msg").allTextContents();
+  assert.ok(ids.length > 0 && ids.every((n) => n === "HEARTBEAT"), ids.slice(0, 5).join(","));
   await p.getByLabel("Filter rows").fill("no-such-thing"); await p.getByLabel("Filter rows").press("Enter");
   await p.waitForFunction(() => /No rows match/.test(document.querySelector("#frame-table tbody").textContent));
   await p.goBack();
@@ -157,7 +169,7 @@ test("F2/AD-10: the text filter matches name, sys:comp and offset, survives relo
 
 test("F4/AD-5: on a static host, server views fall back to Workbench without health or API requests", async () => {
   const { context, p } = await page();
-  for (const hash of ["#/login", "#/signup", "#/profile", "#/saved"]) {
+  for (const hash of ["#/login", "#/signup", "#/profile", "#/saved", "#/reports", "#/settings"]) {
     await p.goto(base + hash); await parserReady(p);
     assert.equal(new URL(p.url()).hash, "#/capture", hash);
     assert.equal(await p.locator("#screen-auth, #screen-profile, #screen-saved").filter({ visible: true }).count(), 0, hash);
@@ -283,5 +295,90 @@ test("edge: re-rendering (closing and reopening Sample scenarios) keeps the scen
   await summary.click(); await p.locator("#scenario-select").selectOption("gps");
   await summary.click(); await summary.click();
   assert.equal(await p.locator("#scenario-select").inputValue(), "gps");
+  await context.close();
+});
+
+test("finding 5: the message-type count under Valid frames counts only types with valid frames", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "workbench"); await parserReady(p);
+  await p.locator("#file").setInputFiles({ name: "noise.bin", mimeType: "application/octet-stream", buffer: noise });
+  await statusIs(p, /noise\.bin/);
+  assert.match(await p.locator("#m-frames").innerText(), /\b0 message types\b/);
+  await p.locator("#file").setInputFiles({ name: "damaged.tlog", mimeType: "application/octet-stream", buffer: damaged });
+  await waitParsed(p, "damaged.tlog");
+  const types = Number((await p.locator("#m-frames").innerText()).match(/(\d+) message type/)[1]);
+  assert.equal(types, await p.locator("#msg-table tbody tr").count());
+  await context.close();
+});
+
+test("AD-8: opening your own file after a URL scenario ends the demo: status, forced Format and ?scenario= go", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "workbench?scenario=crc"); await statusIs(p, /scenario-crc\.tlog/);
+  await p.waitForFunction(() => /Demo complete/.test(document.querySelector("#scenario-status").textContent));
+  assert.equal(await p.locator("#format").inputValue(), "tlog");
+  await p.locator("#file").setInputFiles({ name: "noise.bin", mimeType: "application/octet-stream", buffer: noise });
+  await statusIs(p, /noise\.bin/);
+  assert.doesNotMatch(await p.locator("#scenario-status").textContent(), /Demo complete|Normal heartbeat/);
+  assert.equal(await p.locator("#format").inputValue(), "auto");
+  assert.equal(new URL(p.url()).searchParams.has("scenario"), false, p.url());
+  assert.doesNotMatch(await p.locator("#scenario-drawer").innerText(), /Normal heartbeat to compare/);
+  await context.close();
+});
+
+test("F3/AD-11: a last record before the first, or a day after the rest, keeps a robust, labelled duration and matching rates", async () => {
+  const { context, p } = await page();
+  for (const [name, buffer, label] of [["last-before.tlog", lastBefore, /1 timestamp reversal/], ["last-plus-day.tlog", lastPlusDay, /1 jump over 60 s/]]) {
+    await p.goto(base + "workbench"); await parserReady(p);
+    await p.locator("#file").setInputFiles({ name, mimeType: "application/octet-stream", buffer });
+    await waitParsed(p, name);
+    const text = await p.locator("#m-duration").innerText();
+    const span = Number.parseFloat(text);
+    assert.ok(span > 1 && span < 3600, `${name}: ${text}`);
+    assert.match(text, label, name);
+    assert.match(await p.locator("#m-duration").getAttribute("class"), /warn/, name);
+    // Rates use the same clock as the duration: the busiest type's (count - 1) / rate is within the duration.
+    const top = await p.evaluate(() => [...document.querySelectorAll("#msg-table tbody tr")].map((tr) => [Number(tr.children[2].textContent.replace(/,/g, "")), Number.parseFloat(tr.children[3].textContent)]).sort((a, b) => b[0] - a[0])[0]);
+    const covered = (top[0] - 1) / top[1];
+    assert.ok(covered > span * 0.8 && covered <= span * 1.01, `${name}: ${top} covers ${covered} s of ${span} s`);
+    assert.match(await p.locator("#msg-rates-note").innerText(), label, name);
+  }
+  await context.close();
+});
+
+test("follow-ups: Note stays two lines, a text drag does not select a row, Next issue keeps the filter", async () => {
+  const { context, p } = await page(1440, 900);
+  await p.goto(base + "workbench"); await parserReady(p);
+  await p.locator("#file").setInputFiles({ name: "damaged.tlog", mimeType: "application/octet-stream", buffer: damaged });
+  await waitParsed(p, "damaged.tlog");
+  await p.locator("#view-frames").click();
+  await p.locator('.chip[data-check="issues"]').click();
+  await p.waitForFunction(() => /check=issues/.test(location.href));
+  const notes = await p.evaluate(() => [...document.querySelectorAll("#frame-table tbody tr:not(.selected) .note-text")].map((n) => n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)));
+  assert.ok(notes.length > 0 && notes.every((h) => h <= 2.05), notes.join(","));
+  await p.locator("#frame-table tbody tr:not(.selected)").first().click();
+  await p.waitForFunction(() => document.querySelector("#frame-table tr.selected .note-text"));
+  assert.equal(await p.locator("#frame-table tr.selected .note-text").evaluate((n) => n.scrollHeight <= n.clientHeight + 1), true);
+  // Drag across the Offset cell's text: the selection stays and the selected row does not move.
+  const before = await p.locator("#frame-table tr.selected").getAttribute("data-pos");
+  const cell = p.locator("#frame-table tbody tr:not(.selected)").nth(1).locator("td").nth(3);
+  const box = await cell.boundingBox();
+  await p.mouse.move(box.x + 2, box.y + box.height / 2); await p.mouse.down();
+  await p.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 5 }); await p.mouse.up();
+  await p.waitForTimeout(200);
+  assert.notEqual(await p.evaluate(() => String(getSelection())), "");
+  assert.equal(await p.locator("#frame-table tr.selected").getAttribute("data-pos"), before);
+  // Next issue with a filter on steps within the filter and keeps it.
+  await p.getByLabel("Filter rows").fill("heartbeat"); await p.getByLabel("Filter rows").press("Enter");
+  await p.waitForFunction(() => /q=heartbeat/.test(location.href));
+  for (let i = 0; i < 3; i++) {
+    await p.locator("#next-issue").click(); await p.waitForTimeout(150);
+    assert.match(p.url(), /q=heartbeat/);
+    assert.equal(await p.getByLabel("Filter rows").inputValue(), "heartbeat");
+  }
+  await p.getByLabel("Filter rows").fill("no-such-thing"); await p.getByLabel("Filter rows").press("Enter");
+  await p.waitForFunction(() => /q=no-such-thing/.test(location.href));
+  await p.locator("#next-issue").click();
+  await statusIs(p, /No issues match the current filter/);
+  assert.match(p.url(), /q=no-such-thing/);
   await context.close();
 });

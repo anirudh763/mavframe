@@ -64,27 +64,30 @@ Same script and captures. Before and after screenshots: [handbook/assets/capture
 | Check | Before | After |
 |---|---|---|
 | First headings on Workbench after opening a capture | Workbench, Try a packet scenario | Workbench, Message types; "Sample scenarios" is a closed disclosure at the end |
-| Frame list at 1440x900 after the demo | 540x224 px, 5 rows, scrollWidth 965 vs 538 | 568x417 px, **10 rows**, scrollWidth 566 vs 566 |
+| Frame list at 1440x900 after the demo | 540x224 px, 5 rows, scrollWidth 965 vs 538 | 568x417 px, **9 full rows** (10 counting the cut-off one; Fable measured 8 to 9), scrollWidth 566 vs 566 |
 | Selected row visible after the demo (1440) | no | **yes**; Tab reaches it in 1 press |
 | Rows in the first screen on Anomalies at 390x844 | 0 | **2** |
 | Tabs marked current on Anomalies | 2 | **1** |
 | Random-bytes status | "Choose Normal heartbeat to compare" | "No supported MAVLink frames found in notmav.bin: ... Check the Format setting, or open a .tlog or raw MAVLink v1/v2 capture." |
-| Damaged `.tlog` duration | n/a, "no timestamps in raw streams" | **155.6 s**, "38 timestamp reversals; times are record order, not flight time" |
-| Damaged `.tlog` first five rates | n/a x 5 | 1.97, 2.75, n/a, n/a, 60.45 Hz, with an "approximate" note |
+| Damaged `.tlog` duration | n/a, "no timestamps in raw streams" | **192.1 s**, "38 timestamp reversals and 15 jumps over 60 s not counted; record-order time, not flight time" (warning style) |
+| Damaged `.tlog` first five rates | n/a x 5 | 1.59, 2.21, 2.19, n/a, 58.53 Hz, on the same clock as the duration, with the same note |
 | Message types with Count 0 | 7 | **0** |
 | `/settings`, `/system`, `/reports` on the static host | 4 x 404 each; "this server" copy | land on Workbench; **no** health or API requests; no server copy |
 | `#/login`, `#/signup`, `#/profile`, `#/saved` on the static host | local-profile shell | land on `#/capture`; server mode unchanged |
-| Text filter, whole-row click | none; link only | `Filter rows` (name, `sys:comp`, offset; `q` in the URL); any cell selects |
+| Text filter, whole-row click | none; link only | `Filter rows` (name, `sys:comp`, message id or decimal offset, `0x` hex offset; `q` in the URL); any cell selects unless text is being selected |
 
 The second pass found one regression before release, now fixed: the first build measured the damaged `.tlog` from its
-earliest to its latest record, and one corrupted record time made the duration 2,533,274,793 s. It now uses the first
-and last records (AD-11), and a test pins a record 31 years ahead.
+earliest to its latest record, and one corrupted record time made the duration 2,533,274,793 s. A first fix used the
+first and last records; Fable's review showed that still fails when the last record is 1 s before the first ("n/a")
+or 1 day after the rest ("86400.0 s", no warning). It now uses one record-order clock (AD-11: steps of 0 to 60 s
+count; reversals and larger jumps add nothing and are named), and tests pin both of those files and a record 31
+years ahead.
 
 Persona notes:
 
 - **First-time phone user.** "My file is first. Samples are one tap away at the bottom. Anomalies shows rows without
   scrolling, but the table still scrolls sideways at 390 px for the Seq and Note columns."
-- **Daily drone-log expert.** "Ten rows, every column, a filter I can type `GPS` or `1:1` into, and real rates on a
+- **Daily drone-log expert.** "Nine full rows, every column, a filter I can type `GPS` or `1:1` into, and real rates on a
   damaged log with the reversal count beside them. There is no expression language like Wireshark's or mavlogdump's
   `--condition`; one text box covers my common cases."
 - **Keyboard and screen-reader user.** "One current tab. The table has a caption and says how many rows exist. On
@@ -97,5 +100,5 @@ Persona notes:
 1. At 390 px the frame table scrolls sideways inside its region (scrollWidth 984 vs 356). A card or two-line row
    layout for phones is the next step.
 2. No filter expressions (`msg == GPS_RAW_INT && seq > 10`). One text box only.
-3. A `.tlog` whose first or last record time is corrupted still shows a stretched duration; the reversal count is
-   shown next to it.
+3. Gaps over 60 s in a real log are not counted in the duration, so a log with long pauses reads shorter than its
+   wall-clock span; the jump count is shown next to it.

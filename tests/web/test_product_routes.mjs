@@ -4,13 +4,17 @@ import { chromium, startServer } from "./browser.mjs";
 let server, base, browser;
 before(async () => {
   if (process.env.MAVFRAME_BASE_URL) base = process.env.MAVFRAME_BASE_URL.replace(/\/?$/, '/');
-  else ({server, base} = await startServer());
+  // MAVFRAME_SERVER_MODE=1 serves the persistence server's marker, so the server-mode titles and checks run in CI.
+  else ({server, base} = await startServer({ serverMode: process.env.MAVFRAME_SERVER_MODE === '1' }));
   browser = await chromium.launch(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {});
 });
 after(async () => { await browser?.close(); server?.close(); });
 // AD-5: without the server-persistence marker (static hosting), the server-only paths land on the Workbench.
 const serverMode = async () => (await (await fetch(base)).text()).includes('<meta name="server-persistence" content="enabled">');
 const SERVER_ONLY = new Set(['reports', 'settings', 'system']);
+test('MAVFRAME_SERVER_MODE=1 really serves the server-mode marker', { skip: process.env.MAVFRAME_SERVER_MODE !== '1' }, async () => {
+  assert.equal(await serverMode(), true);
+});
 for (const [route, title] of [["", "Overview"], ["overview", "Overview"], ["workbench", "Workbench"], ["reports", "Reports"], ["settings", "Settings"], ["anomalies", "Anomaly analysis"], ["stream", "Hex / binary comparison"], ["system", "Health and metrics"]]) {
   test(`direct /${route} and refresh show ${title} (Workbench for server-only paths on a static host)`, async () => {
     const expected = SERVER_ONLY.has(route) && !(await serverMode()) ? 'Workbench' : title;

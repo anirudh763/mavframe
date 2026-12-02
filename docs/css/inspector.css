@@ -408,6 +408,9 @@ body.analyzer-mode #frame-table td:last-child { white-space: normal; min-width: 
 body.analyzer-mode #frame-table { font-size: .9375rem; }
 body.analyzer-mode .counts { font-size: .875rem; }
 #frame-table tbody tr[data-pos] { cursor: pointer; }
+/* A long Note stays two lines in the list; the selected row shows all of it. */
+#frame-table .note-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+#frame-table tr.selected .note-text { display: inline; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
 #frame-filter { width: 18ch; max-width: 100%; }
 label[for="frame-filter"] { display: inline-flex; align-items: center; min-height: var(--target); }
 /* On the hosted analyzer the location row has nothing visible (crumbs are for screen readers), so it takes no height. */

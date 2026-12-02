@@ -2,7 +2,7 @@
 // field tree | bytes) and the finding export. Analysis lives in core.js (the
 // C parser in WebAssembly), rows.js and anatomy.js; this file only renders.
 // Everything taken from a capture is inserted with textContent.
-import { loadParser, analyze, MAX_CAPTURE_BYTES } from "./core.js";
+import { loadParser, analyze, recordClock, MAX_RECORD_STEP_US, MAX_CAPTURE_BYTES } from "./core.js";
 import { rowIndex, rowInfo, filterRows, issuePositions, CANDIDATE_KINDS } from "./rows.js";
 import { anatomy, hexN, msgLabel } from "./anatomy.js";
 import { buildFinding, MAVFRAME_VERSION } from "./finding.js";
@@ -124,15 +124,23 @@ function yieldToBrowser() {
   return new Promise((resolve) => { waiting.push(resolve); channel.port2.postMessage(0); });
 }
 
-// AD-11: a .tlog keeps time mode when its first and last record times span a positive interval; reversals are
-// labelled, not fatal. First and last (not min and max) so one corrupted record time cannot stretch the span.
-const timeMode = () => !!state.result && state.result.endTs > state.result.firstTs;
-const spanS = (r) => ((r.endTs - r.firstTs) / 1e6).toFixed(1);
-const reversalText = (n) => `${fmt(n)} timestamp reversal${n === 1 ? "" : "s"}; times are record order, not flight time`;
-function relTime(ts) {
-  const r = state.result;
-  if (!r || Number.isNaN(ts) || Number.isNaN(r.firstTs)) return "";
-  return ((ts - r.firstTs) / 1e6).toFixed(3);
+// AD-11: times, duration and rates use the record-order clock (core.js recordClock): forward steps of at most 60 s.
+// Reversals and larger jumps add no time and are named next to the duration.
+const clockOf = () => recordClock(state.result);
+const timeMode = () => !!state.result && clockOf().timed > 1 && clockOf().duration > 0;
+const spanS = () => clockOf().duration.toFixed(1);
+function clockText() {
+  const reversals = state.result.timestampReversals, { jumps } = clockOf();
+  if (!reversals && !jumps) return "";
+  const parts = [reversals ? `${fmt(reversals)} timestamp reversal${reversals === 1 ? "" : "s"}` : "", jumps ? `${fmt(jumps)} jump${jumps === 1 ? "" : "s"} over ${MAX_RECORD_STEP_US / 1e6} s` : ""].filter(Boolean);
+  return `${parts.join(" and ")} not counted; record-order time, not flight time`;
+}
+// Row time in seconds on that clock; a rejected candidate takes the time of the valid frame before it.
+function rowTime(info) {
+  const r = state.result; if (!r || !timeMode()) return "";
+  const i = info.ref.t === "f" ? info.ref.i : Math.min(info.issue.frame, r.frameCount) - 1;
+  const v = i >= 0 ? clockOf().t[i] : 0;
+  return Number.isNaN(v) ? "" : v.toFixed(3);
 }
 
 // ---------- routes ----------
@@ -183,7 +191,7 @@ function parseHash(hash) {
     f: q.get("f") || null,
     q: (q.get("q") || "").slice(0, 64) || null,
   };
-  if (!SERVER_MODE && ['reports', 'settings'].includes(path)) return { screen: "capture", params, workspace: true };
+  if (!SERVER_MODE && ['reports', 'settings'].includes(path)) { history.replaceState(null, "", "#/capture"); return parseHash("#/capture"); }
   if (['overview', 'reports', 'settings'].includes(path)) return { screen: path, params, workspace: true };
   if (path === "capture") return { screen: "capture", params, workspace: true, appAlias };
   if (path === "help") return { screen: "help", params, workspace: true, appAlias };
@@ -255,6 +263,7 @@ let pendingExports = 0;
 const quickStartMemory = { id: null, steps: [false, false, false], dismissed: false };
 let scenarioAttempt = null;
 let scenarioSynced = null;
+let formatBeforeScenario = null; // the Format choice a sample scenario overrode with .tlog
 
 function ensureDemoSample() {
   const requested = state.route?.params?.scenario;
@@ -647,6 +656,7 @@ async function loadScenario(id, writeURL = true) {
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!bytes.length || bytes.length > 4096) throw new Error('The sample has an unexpected size');
     if (epoch !== workspaceEpoch || !sessionCurrent(nonce)) return;
+    if (formatBeforeScenario === null) formatBeforeScenario = $('format').value;
     $('format').value = 'tlog';
     const previousId = state.scenarioId;
     state.scenarioId = id;
@@ -675,6 +685,13 @@ async function loadScenario(id, writeURL = true) {
     if (current() && scenarioAttempt === id) setBusy(false);
     if (current() && document.activeElement === document.body) $('run-scenario').focus();
   }
+}
+
+// AD-8: the user's own file ends the demo: its Format choice comes back, and no demo status or ?scenario= remains.
+function leaveScenario() {
+  if (formatBeforeScenario !== null) { $('format').value = formatBeforeScenario; formatBeforeScenario = null; }
+  clearScenarioSelection();
+  $('scenario-status').textContent = '';
 }
 
 function clearScenarioSelection() {
@@ -801,6 +818,7 @@ async function openFile(file) {
     return;
   }
   if (state.busy) return;
+  leaveScenario();
   state.abort = null;
   setBusy(true);
   setStatus(`Reading ${file.name}…`);
@@ -837,17 +855,18 @@ function renderCapture() {
     dd.className = cls || "";
     dd.replaceChildren(main, ...(sub ? [el("span", { class: "sub", text: sub })] : []));
   };
-  set("m-frames", fmt(r.validFrames), `${fmt(r.messages.length)} message type${r.messages.length === 1 ? "" : "s"}`);
+  const types = r.messages.filter((m) => m.count > 0).length; // finding 5: rejected-only IDs are not message types seen
+  set("m-frames", fmt(r.validFrames), `${fmt(types)} message type${types === 1 ? "" : "s"}`);
   set("m-crc", fmt(r.crcErrors), "checksum did not match", r.crcErrors ? "bad" : "");
   set("m-gaps", fmt(r.gaps), `~${fmt(r.missingFrames)} frames missing if packets arrived in order; ` +
     `${fmt(r.duplicates)} duplicate, ${fmt(r.reorders)} out of order`, r.gaps ? "warn" : "");
   set("m-skipped", fmt(r.skippedBytes), `of ${fmt(r.byteLength)} bytes`);
   set("m-unsupported", fmt(r.unsupported), "unknown message id: not checked, not counted as corrupt");
   set("m-rejects", fmt(r.rejects), r.timestampArtifacts ? `incompat flags; ${fmt(r.timestampArtifacts)} 0xFD bytes inside timestamps ignored` : "unsupported incompat flags");
-  set("m-duration", timeMode() ? `${spanS(r)} s` : "n/a",
+  set("m-duration", timeMode() ? `${spanS()} s` : "n/a",
     !timeMode() ? (r.format === "tlog" ? "no usable .tlog record timestamps" : "raw streams carry no timestamps")
-      : r.timestampReversals ? reversalText(r.timestampReversals) : new Date(r.firstTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC",
-    r.timestampReversals ? "warn" : "");
+      : clockText() || new Date(r.firstTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC",
+    clockText() ? "warn" : "");
   $("view-frames").textContent = `Inspect ${fmt(rowIndex(r).length)} frames`;
   renderMessages();
 }
@@ -855,8 +874,9 @@ function renderCapture() {
 function renderMessages() {
   const r = state.result;
   const hz = (v) => (Number.isNaN(v) ? "n/a" : v.toFixed(2));
-  $("msg-rates-note").hidden = !r.timestampReversals;
-  $("msg-rates-note").textContent = r.timestampReversals ? `Rates use .tlog record times and are approximate: ${reversalText(r.timestampReversals)}.` : "";
+  const clock = timeMode() ? clockOf() : null;
+  $("msg-rates-note").hidden = !(clock && (clockText() || r.unlistedFrames));
+  $("msg-rates-note").textContent = clock ? [clockText() ? `Rates use the same record-order time as the duration: ${clockText()}.` : "", r.unlistedFrames ? `Rates cover the first ${fmt(r.frameCount)} retained frames.` : ""].filter(Boolean).join(" ") : "";
   // Finding 5: a message id seen only on rejected candidates (count 0) is not a message type; its header is
   // untrusted. Those candidates stay in the CRC and unsupported counts and the CRC failed filter.
   const rows = r.messages.filter((m) => m.count > 0).map((m) => {
@@ -865,10 +885,10 @@ function renderMessages() {
       el("td", { class: "num", text: m.msgid }),
       el("td", {}, el("a", { href: buildHash("frames", { msg: m.msgid }), text: m.name || `id ${m.msgid}` })),
       el("td", { class: "num", text: fmt(m.count) }),
-      el("td", { class: "num", text: many ? `${hz(m.rateHz)} all` : hz(m.rateHz) }),
+      el("td", { class: "num", text: many ? `${hz(clock ? clock.rate(m) : NaN)} all` : hz(clock ? clock.rate(m) : NaN) }),
       el("td", { class: "num" + (m.crcErrors ? " bad" : ""), text: fmt(m.crcErrors) }),
       el("td", { class: "sources" }, ...m.sources.map((x) => el("span", { class: "src",
-        text: many ? `${x.sysid}:${x.compid} at ${hz(x.rateHz)} Hz` : `${x.sysid}:${x.compid}` }))));
+        text: many ? `${x.sysid}:${x.compid} at ${hz(clock ? clock.rate(x) : NaN)} Hz` : `${x.sysid}:${x.compid}` }))));
   });
   if (!rows.length) rows.push(el("tr", {}, el("td", { colspan: 6, class: "muted", text: "No valid MAVLink frames in this capture." })));
   $("msg-table").querySelector("tbody").replaceChildren(...rows);
@@ -976,11 +996,11 @@ function renderList(rows, page, sel, p) {
     trs.push(el("tr", { class: isSel ? "selected" : null, "data-off": info.off, "data-pos": pos, "aria-rowindex": k + 2 },
       el("td", { class: "check" }, el("span", { class: `check-${info.check}`, text: CHECK_TEXT[info.check] })),
       el("td", { class: "msg" }, link),
-      el("td", { class: "num", text: relTime(info.ts) || "–" }),
+      el("td", { class: "num", text: rowTime(info) || "–" }),
       el("td", { class: "num mono", text: String(info.off) }),
       el("td", { text: `${info.sysid}:${info.compid}` }),
       el("td", { class: "num", text: String(info.seq) }),
-      el("td", { class: info.seqIssue ? "note-seq" : null, text: note })));
+      el("td", { class: info.seqIssue ? "note-seq" : null }, el("span", { class: "note-text", title: note || null, text: note }))));
   }
   if (!trs.length) {
     trs.push(el("tr", {}, el("td", { colspan: 7 },
@@ -1035,8 +1055,17 @@ function goToRow(pos) {
 }
 
 function stepIssue(dir) {
-  const issues = issuePositions(state.result);
-  if (!issues.length) return;
+  const all = issuePositions(state.result);
+  if (!all.length) return;
+  // With a filter on, step through the issues it shows; never clear the user's filter to reach one.
+  const p = state.route.params;
+  const filtered = p.check !== "all" || p.msg !== null || !!p.q;
+  const rows = currentRows(p);
+  const issues = filtered ? all.filter((x) => rows.indexOf(x) >= 0) : all;
+  if (!issues.length) {
+    setStatus(`No issues match the current filter. Clear filters to step through all ${fmt(all.length)} issues.`);
+    return;
+  }
   const cur = state.route.screen === "details" ? state.route.index : -1;
   let target = null;
   if (dir > 0) target = issues.find((x) => x > cur);
@@ -1048,7 +1077,10 @@ function stepIssue(dir) {
 // ---------- timeline ----------
 function xOf(ts, off, frameIndex = null) {
   const r = state.result;
-  if (timeMode() && !Number.isNaN(ts)) return Math.min(1, Math.max(0, (ts - r.firstTs) / (r.endTs - r.firstTs)));
+  if (timeMode() && frameIndex !== null && Number.isFinite(frameIndex) && r.frameCount) {
+    const v = clockOf().t[Math.min(Math.max(frameIndex, 0), r.frameCount - 1)];
+    if (!Number.isNaN(v)) return Math.min(1, Math.max(0, v / clockOf().duration));
+  }
   if (frameIndex !== null && Number.isFinite(frameIndex)) return r.frameCount ? frameIndex / r.frameCount : 0;
   return r.byteLength ? off / r.byteLength : 0;
 }
@@ -1058,10 +1090,9 @@ function densityBins(count) {
   if (r.bins && r.bins.length === count) return r.bins;
   const bins = new Uint32Array(count);
   const useTime = timeMode();
-  const { ts, off } = r.frames;
-  const span = useTime ? r.endTs - r.firstTs : r.frameCount || 1;
+  const t = useTime ? clockOf().t : null;
   for (let i = 0; i < r.frameCount; i++) {
-    const v = useTime && !Number.isNaN(ts[i]) ? (ts[i] - r.firstTs) / span : i / (r.frameCount || 1);
+    const v = useTime && !Number.isNaN(t[i]) ? t[i] / clockOf().duration : i / (r.frameCount || 1);
     const k = Math.floor(v * count);
     bins[k < 0 ? 0 : k >= count ? count - 1 : k]++;
   }
@@ -1110,12 +1141,12 @@ function renderTimeline(sel) {
     }
   }
   svg.replaceChildren(...kids);
-  const span = timeMode() ? `${spanS(r)} seconds` : `${fmt(r.validFrames)} frame indices`;
+  const span = timeMode() ? `${spanS()} seconds` : `${fmt(r.validFrames)} frame indices`;
   $("timeline-desc").textContent = `Timeline over ${span}: ${fmt(r.validFrames)} valid frames, ${fmt(r.crcErrors)} CRC failures, ${fmt(r.unsupported)} unsupported message ids, ` +
     `${fmt(r.gaps)} sequence gaps, ${fmt(r.duplicates + r.reorders)} duplicate or out-of-order sequence numbers. Use Previous issue and Next issue to step through them.`;
   $("axis-start").textContent = timeMode() ? "0 s" : "0";
-  $("axis-unit").textContent = !timeMode() ? "frame index (no usable record timestamps)" : r.timestampReversals ? `untrusted .tlog record time since first frame; ${reversalText(r.timestampReversals)}` : "untrusted .tlog record time since first frame";
-  $("axis-end").textContent = timeMode() ? `${spanS(r)} s` : fmt(r.validFrames);
+  $("axis-unit").textContent = !timeMode() ? "frame index (no usable record timestamps)" : clockText() ? `untrusted .tlog record time since first frame; ${clockText()}` : "untrusted .tlog record time since first frame";
+  $("axis-end").textContent = timeMode() ? `${spanS()} s` : fmt(r.validFrames);
   const health = buildLinkHealthTimeline(r);
   $("link-health-axis").textContent = `Axis: ${health.axis}. Rates are valid parser frames per interval, not a radio arrival-rate measurement.`;
   const frameRows = rowIndex(r);
@@ -1213,7 +1244,7 @@ function renderDetail(route) {
     d("Message", `${msgLabel(info.msgid)} (id ${info.msgid})`),
     d("Offset", el("span", { class: "mono", text: String(info.off) })),
     d("Length", `${info.flen} bytes`),
-    d("Time", relTime(info.ts) ? `${relTime(info.ts)} s` : "no timestamp"),
+    d("Time", rowTime(info) ? `${rowTime(info)} s` : "no timestamp"),
     d("Sys:Comp", `${info.sysid}:${info.compid}`),
     d("Seq", String(info.seq)),
     d("Row", fmt(route.index)));
@@ -1689,7 +1720,7 @@ function clearSensitiveMemory() {
   serialControls?.clearForLogout().catch(() => {});
   Object.assign(state, { result: null, bytes: null, name: "", isSample: false, busy: false, original: null, sourceScope: null, scenarioId: null, observations: null, observationResult: null, rows: null, rowsKey: "", anatomy: null, route: null, prevRoute: null, page: 0 });
   setBusy(false);
-  $("file").value = ""; $("format").value = "auto";
+  $("file").value = ""; $("format").value = "auto"; formatBeforeScenario = null;
   $("custom-dialect-file").value = ""; $("custom-dialect-includes").value = "";
   $("capture-result").hidden = true; $("frame-table").tBodies[0].replaceChildren(); $("detail").hidden = true;
   for (const id of ['source', 'frames-counts', 'detail-title', 'detail-summary', 'crc-compare', 'detail-notes', 'panel-header', 'panel-decoded', 'hex', 'field-status', 'timeline', 'timeline-cap', 'link-health-limitations', 'page-info', 'share-preview', 'print-report-page', 'mutation-status', 'overview-values']) $(id)?.replaceChildren();
@@ -2353,7 +2384,7 @@ function wire() {
   $('scenario-drawer').addEventListener('toggle', () => { if (!$('scenario-drawer').hidden) render({ keepFocus: true }); });
   $('reset-scenario').addEventListener('click', () => {
     if (state.busy || !state.scenarioId) return;
-    clearScenarioSelection();
+    leaveScenario();
     sampleAttemptSession = getSession()?.nonce;
     Object.assign(state, { result: null, bytes: null, name: '', isSample: false, original: null, sourceScope: null, savedReport: null, anatomy: null, rows: null, rowsKey: '' }); window.WorkspaceStore?.capture(null);
     const url = new URL(location.href); url.search = '';
@@ -2402,7 +2433,7 @@ function wire() {
   $("frame-filter").addEventListener("change", (e) => setFilters(state.route.params.check, state.route.params.msg, e.target.value.trim()));
   // AD-10: a click anywhere on a row selects it, as its Message link does.
   $("frame-table").tBodies[0].addEventListener("click", (e) => {
-    if (e.target.closest("a, button")) return;
+    if (e.target.closest("a, button") || String(getSelection?.() || "")) return; // a drag that selects text is not a click
     const link = e.target.closest("tr[data-pos]")?.querySelector("a");
     if (link) { link.focus({ preventScroll: true }); link.click(); }
   });

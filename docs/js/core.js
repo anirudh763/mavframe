@@ -217,7 +217,7 @@ export async function analyze(bytes, opts = {}) {
   function msgEntry(id) {
     let m = messages.get(id);
     if (!m) {
-      m = { msgid: id, name: messageName(id), count: 0, crcErrors: 0, firstTs: NaN, lastTs: NaN, sources: new Map() };
+      m = { msgid: id, name: messageName(id), count: 0, crcErrors: 0, firstTs: NaN, lastTs: NaN, kept: 0, firstI: -1, lastI: -1, sources: new Map() };
       messages.set(id, m);
     }
     return m;
@@ -344,6 +344,7 @@ export async function analyze(bytes, opts = {}) {
         if (Number.isNaN(sender.firstTs)) sender.firstTs = t;
         sender.lastTs = t;
       }
+      const kept = n < maxFrames ? n : -1; // retained frame index, for recordClock rates
       if (n < maxFrames) {
         off.ensure(n + 1); msgid.ensure(n + 1); ts.ensure(n + 1); flen.ensure(n + 1); hdr.ensure(5 * n + 5);
         off.a[n] = e.off; msgid.a[n] = e.msgid; ts.a[n] = t; flen.a[n] = e.flen;
@@ -354,7 +355,7 @@ export async function analyze(bytes, opts = {}) {
       m.count++;
       let src = m.sources.get(key);
       if (!src && sourceGroups < MAX_SOURCE_GROUPS) {
-        m.sources.set(key, (src = { count: 0, firstTs: NaN, lastTs: NaN }));
+        m.sources.set(key, (src = { count: 0, firstTs: NaN, lastTs: NaN, kept: 0, firstI: -1, lastI: -1 }));
         sourceGroups++;
       }
       if (!src) sourceGroupsTruncated = true;
@@ -366,6 +367,7 @@ export async function analyze(bytes, opts = {}) {
           if (Number.isNaN(src.firstTs)) src.firstTs = t;
           src.lastTs = t;
         }
+        if (kept >= 0) for (const g of src ? [m, src] : [m]) { g.kept++; if (g.firstI < 0) g.firstI = kept; g.lastI = kept; }
       }
     }
   }
@@ -404,7 +406,7 @@ export async function analyze(bytes, opts = {}) {
     // rateHz covers all senders of this message together; each source has its own.
     m.rateHz = rate(m.count, m.firstTs, m.lastTs);
     m.sources = [...m.sources].sort((a, b) => a[0] - b[0]).map(([k, v]) =>
-      ({ sysid: k >> 8, compid: k & 0xff, count: v.count, rateHz: rate(v.count, v.firstTs, v.lastTs) }));
+      ({ sysid: k >> 8, compid: k & 0xff, count: v.count, rateHz: rate(v.count, v.firstTs, v.lastTs), kept: v.kept, firstI: v.firstI, lastI: v.lastI }));
   }
   return {
     format,
@@ -483,6 +485,34 @@ export function frameAt(r, i) {
     index: i, off: r.frames.off[i], msgid: r.frames.msgid[i], ts: r.frames.ts[i], flen: r.frames.flen[i],
     seq: h[5 * i], sysid: h[5 * i + 1], compid: h[5 * i + 2], len: h[5 * i + 3], iflags: h[5 * i + 4],
   };
+}
+
+// Record-order clock (handbook/ARCHITECTURE.md AD-11). Untrusted .tlog record times can run backwards or jump. The
+// clock adds a step only when a record is 0..maxStepUs after the last accepted record time. Any other record adds
+// nothing and is remembered: if the next record follows it, the log really resumed there (the gap is not counted);
+// if the next record follows the old time instead, it was one corrupted record. Row times,
+// duration and rates all come from this clock, so they agree with each other.
+export const MAX_RECORD_STEP_US = 60e6;
+export function recordClock(r, maxStepUs = MAX_RECORD_STEP_US) {
+  if (r._clock) return r._clock;
+  const n = r.frameCount, { ts } = r.frames;
+  const t = new Float64Array(n).fill(NaN);
+  let clock = 0, ref = NaN, alt = NaN, jumps = 0, timed = 0;
+  const near = (x, from) => x - from >= 0 && x - from <= maxStepUs;
+  for (let i = 0; i < n; i++) {
+    const x = ts[i];
+    if (Number.isNaN(x)) continue;
+    if (Number.isNaN(ref)) ref = x;
+    else if (near(x, ref)) { clock += x - ref; ref = x; alt = NaN; }
+    else if (!Number.isNaN(alt) && near(x, alt)) { clock += x - alt; ref = x; alt = NaN; }
+    else { if (x > ref) jumps++; alt = x; }
+    t[i] = clock / 1e6; timed++;
+  }
+  // Rate of a message or sender entry from analyze(): its timed retained frames over their span on this clock.
+  const rate = (e) => (e && e.kept > 1 && t[e.lastI] > t[e.firstI] ? (e.kept - 1) / (t[e.lastI] - t[e.firstI]) : NaN);
+  const out = { t, timed, duration: clock / 1e6, jumps, rate };
+  Object.defineProperty(r, "_clock", { value: out, enumerable: false, configurable: true });
+  return out;
 }
 
 const READERS = {
