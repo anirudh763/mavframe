@@ -72,14 +72,15 @@ function saveQuickStart() {
 function renderQuickStart(session = getSession()) {
   const details = $("quickstart"); if (!details) return;
   const guest = session?.mode === "guest"; const profile = session?.mode === "profile";
-  details.hidden = !session || loadQuickStart(session).dismissed;
+  // The hosted workspace starts from Overview's demo action; the checklist stays in the hash-route inspector.
+  details.hidden = !session || loadQuickStart(session).dismissed || document.body.classList.contains("hosted-path");
   if (!guest && !profile) return;
   const labels = ["Load the synthetic sample", "Inspect a CRC/frame finding", "Export the finding"];
   for (const [index, item] of [...details.querySelectorAll("[data-quick-step]")].entries()) {
     const done = quickStartMemory.steps[index]; item.replaceChildren(document.createTextNode(`${index + 1}. ${labels[index]} — ${done ? "Complete" : "Not complete"}`));
     if (done) item.dataset.complete = "true"; else delete item.dataset.complete;
   }
-  $("quickstart-copy").textContent = "Optional · progress is saved with this local profile or guest tab.";
+  $("quickstart-copy").textContent = "Optional. Progress stays in this browser.";
 }
 function markQuickStep(index) {
   const session = getSession(); if (!session || index < 0 || index > 2) return;
@@ -173,6 +174,7 @@ function parseHash(hash) {
     page: Number.isInteger(page) && page > 0 ? page : 1,
     tab: TABS.includes(q.get("tab")) ? q.get("tab") : "decoded",
     f: q.get("f") || null,
+    q: (q.get("q") || "").slice(0, 64) || null,
   };
   if (['overview', 'reports', 'settings'].includes(path)) return { screen: path, params, workspace: true };
   if (path === "capture") return { screen: "capture", params, workspace: true, appAlias };
@@ -188,6 +190,7 @@ function buildHash(screen, p = {}) {
   if (state.scenarioId && ['capture', 'frames', 'details'].includes(screen)) q.set('scenario', state.scenarioId);
   if (p.check && p.check !== "all") q.set("check", p.check);
   if (p.msg !== null && p.msg !== undefined) q.set("msg", String(p.msg));
+  if (p.q && ["frames", "details"].includes(screen)) q.set("q", p.q);
   if (screen === "frames" && p.page > 1) q.set("page", String(p.page));
   if (screen === "details" && p.tab && p.tab !== "decoded") q.set("tab", p.tab);
   if (screen === "details" && p.f) q.set("f", p.f);
@@ -243,6 +246,7 @@ let shareDraft = null;
 let pendingExports = 0;
 const quickStartMemory = { id: null, steps: [false, false, false], dismissed: false };
 let scenarioAttempt = null;
+let scenarioSynced = null;
 
 function ensureDemoSample() {
   const requested = state.route?.params?.scenario;
@@ -395,6 +399,7 @@ function render({ keepFocus = false } = {}) {
   for (const [name, id] of Object.entries(SCREENS)) $(id).querySelector("h1").textContent = name === screen && productTitle ? productTitle : TITLES[name];
   document.body.classList.toggle("product-mode", !!route.product);
   document.body.classList.toggle("canonical-mode", !!route.canonical);
+  document.body.classList.toggle("hosted-path", ["/overview", "/workbench", "/anomalies", "/stream"].includes(location.pathname));
   const primary = ['overview', 'reports', 'settings', 'help'].includes(screen) ? screen : screen === 'system' ? 'settings' : 'workbench';
   for (const link of document.querySelectorAll('[data-canonical]')) {
     if (link.closest('.canonical-nav') && link.dataset.canonical === primary) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
@@ -587,8 +592,10 @@ function renderScenario(route, screen) {
   if (panel.parentElement !== drawer) { drawer.append(panel); drawer.open = !!(state.scenarioId || requested); }
   if (drawer.parentElement !== $(SCREENS[screen])) $(SCREENS[screen]).append(drawer);
   document.body.classList.toggle('scenario-expanded', drawer.open);
-  const selected = scenarioById(requested) || scenarioById(state.scenarioId) || SCENARIOS[0];
-  $('scenario-select').value = selected.id;
+  // A re-render (the disclosure's toggle, a route change) must not undo a choice the user just made in the menu.
+  const source = scenarioById(requested)?.id || scenarioById(state.scenarioId)?.id || '';
+  if (source !== scenarioSynced || !scenarioById($('scenario-select').value)) { $('scenario-select').value = source || SCENARIOS[0].id; scenarioSynced = source; }
+  const selected = scenarioById($('scenario-select').value);
   $('scenario-preview').textContent = selected.preview;
   if (requested && !scenarioById(requested)) $('scenario-status').textContent = 'Unknown scenario. Choose a listed sample and run it to recover.';
   $('reset-scenario').disabled = state.busy || !state.scenarioId;
@@ -720,7 +727,7 @@ async function run(bytes, name, isSample) {
     if (result.validFrames === 0) {
       // AD-8: scenario advice only for a sample; a user's file gets advice about the file.
       setStatus(isSample && result.crcErrors ? `${name}: ${fmt(result.crcErrors)} CRC failures. Received checksums differ from the C/Wasm calculation. Choose Normal heartbeat to compare.` :
-        `No valid MAVLink frames in ${name}: ${fmt(result.skippedBytes)} of ${fmt(bytes.length)} bytes skipped` +
+        `No supported MAVLink frames found in ${name}: ${fmt(result.skippedBytes)} of ${fmt(bytes.length)} bytes skipped` +
         (result.crcErrors ? `, ${fmt(result.crcErrors)} candidates failed CRC` : "") +
         (result.unsupported ? `, ${fmt(result.unsupported)} candidates with message ids outside the pinned dialects` : "") +
         ". Check the Format setting, or open a .tlog or raw MAVLink v1/v2 capture.", true);
@@ -880,8 +887,8 @@ function noteText(info) {
 }
 
 function currentRows(p) {
-  const key = `${p.check}|${p.msg}`;
-  if (state.rowsKey !== key || !state.rows) { state.rows = filterRows(state.result, p.check, p.msg); state.rowsKey = key; }
+  const key = `${p.check}|${p.msg}|${p.q}`;
+  if (state.rowsKey !== key || !state.rows) { state.rows = filterRows(state.result, p.check, p.msg, p.q); state.rowsKey = key; }
   return state.rows;
 }
 
@@ -913,7 +920,9 @@ function renderFrames(route) {
     c(r.gaps, "sequence gaps"), c(r.skippedBytes, "skipped bytes"));
   for (const b of document.querySelectorAll(".chip")) b.setAttribute("aria-pressed", String(b.dataset.check === p.check));
   $("msg-filter").value = p.msg === null ? "" : String(p.msg);
-  $("clear-filters").hidden = p.check === "all" && p.msg === null;
+  // Sync the box only when the URL's filter changed (Back, Forward, links), so unsent typing is kept.
+  if ($("frame-filter").dataset.q !== (p.q || "")) $("frame-filter").value = $("frame-filter").dataset.q = p.q || "";
+  $("clear-filters").hidden = p.check === "all" && p.msg === null && !p.q;
 
   const rows = currentRows(p);
   if (p.check === "crc" && rows.length > 0) markQuickStep(1);
@@ -965,14 +974,18 @@ function renderList(rows, page, sel, p) {
   }
   if (!trs.length) {
     trs.push(el("tr", {}, el("td", { colspan: 7 },
-      el("span", { text: p.check === "all" && p.msg === null ? "No frames to show." : "No rows match these filters. " }),
-      p.check === "all" && p.msg === null ? null : el("button", { type: "button", class: "btn", onclick: clearFilters, text: "Clear filters" }))));
+      el("span", { text: p.check === "all" && p.msg === null && !p.q ? "No frames to show." : "No rows match these filters. " }),
+      p.check === "all" && p.msg === null && !p.q ? null : el("button", { type: "button", class: "btn", onclick: clearFilters, text: "Clear filters" }))));
   }
   const ae = document.activeElement;
   const hadFocus = ae && ae.closest && ae.closest("#frame-table") ? ae.dataset.pos : null;
   $("frame-table").querySelector("tbody").replaceChildren(...trs);
   const selLink = document.querySelector('#frame-table a[aria-current="true"]');
-  if (selLink) selLink.closest("tr").scrollIntoView({ block: "nearest" });
+  if (selLink) {
+    // AD-10: keep the selected row in view; repeat after layout, since the analyzer grid sizes the list late.
+    const row = selLink.closest("tr"); row.scrollIntoView({ block: "nearest" });
+    requestAnimationFrame(() => { if (row.isConnected) row.scrollIntoView({ block: "nearest" }); });
+  }
   // Re-rendering replaces the links; keep keyboard focus on the same row.
   if (hadFocus !== null && hadFocus !== undefined) document.querySelector(`#frame-table a[data-pos="${hadFocus}"]`)?.focus({ preventScroll: true });
 }
@@ -993,19 +1006,20 @@ function onRowKey(ev) {
   document.querySelector(`#frame-table a[data-pos="${pos}"]`)?.focus();
 }
 
-function setFilters(check, msg) {
+function setFilters(check, msg, q = state.route.params.q) {
   const p = state.route.params;
-  navigate(buildHash("frames", { ...p, check, msg, page: 1 }), { replace: true, keepFocus: true });
+  // A typed filter is a deliberate step, so Back undoes it; chip and menu changes replace the entry.
+  navigate(buildHash("frames", { ...p, check, msg, q: q || null, page: 1 }), { replace: (q || null) === (p.q || null), keepFocus: true });
 }
 function clearFilters() {
-  setFilters("all", null);
+  setFilters("all", null, null);
   document.querySelector('.chip[data-check="all"]').focus();
 }
 
 function goToRow(pos) {
   const p = state.route.params;
   const rows = currentRows(p);
-  const params = rows.indexOf(pos) >= 0 ? p : { ...p, check: "all", msg: null };
+  const params = rows.indexOf(pos) >= 0 ? p : { ...p, check: "all", msg: null, q: null };
   navigate(buildHash("details", { ...params, index: pos, f: null }), { keepFocus: WIDE.matches });
 }
 
@@ -2375,6 +2389,13 @@ function wire() {
   for (const chip of document.querySelectorAll(".chip")) chip.addEventListener("click", () => setFilters(chip.dataset.check, state.route.params.msg));
   $("msg-filter").addEventListener("change", (e) => setFilters(state.route.params.check, e.target.value === "" ? null : Number(e.target.value)));
   $("clear-filters").addEventListener("click", clearFilters);
+  $("frame-filter").addEventListener("change", (e) => setFilters(state.route.params.check, state.route.params.msg, e.target.value.trim()));
+  // AD-10: a click anywhere on a row selects it, as its Message link does.
+  $("frame-table").tBodies[0].addEventListener("click", (e) => {
+    if (e.target.closest("a, button")) return;
+    const link = e.target.closest("tr[data-pos]")?.querySelector("a");
+    if (link) { link.focus({ preventScroll: true }); link.click(); }
+  });
   const page = (step, self, other) => {
     const p = state.route.params;
     navigate(buildHash("frames", { ...p, page: state.page + 1 + step }), { replace: true, keepFocus: true });

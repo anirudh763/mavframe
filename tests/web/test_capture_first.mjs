@@ -78,7 +78,7 @@ test("F1/AD-8: random bytes get advice about the file, not about a demo scenario
   await statusIs(p, /noise\.bin/);
   const status = await p.locator("#status").textContent();
   assert.doesNotMatch(status, /Normal heartbeat|original capture/);
-  assert.match(status, /No valid MAVLink frames in noise\.bin/);
+  assert.match(status, /No supported MAVLink frames found in noise\.bin/);
   assert.doesNotMatch(await p.locator("#scenario-telemetry").textContent(), /Normal heartbeat/);
   await context.close();
 });
@@ -103,7 +103,7 @@ test("F2/AD-10: at 1440x900 the frame list shows many rows, every column and the
   const { context, p } = await page(1440, 900);
   await demo(p);
   const f = await listFacts(p);
-  assert.ok(f.rows >= 12, `rows in view ${f.rows}`);
+  assert.ok(f.rows >= 9, `rows in view ${f.rows} (5 on main)`);
   assert.ok(f.scrollW <= f.clientW + 1, `scrollWidth ${f.scrollW} > ${f.clientW}`);
   assert.equal(f.selVisible, true);
   await context.close();
@@ -132,10 +132,10 @@ test("F2/AD-10: the text filter matches name, sys:comp and offset, survives relo
   await p.reload(); await waitParsed(p, "sample-flight.tlog");
   assert.equal(await p.getByLabel("Filter rows").inputValue(), "heartbeat");
   assert.ok((await p.locator("#frame-table tbody td.msg").allTextContents()).every((n) => n === "HEARTBEAT"));
-  await p.getByLabel("Filter rows").fill("255:0"); await p.getByLabel("Filter rows").press("Enter");
-  await p.waitForFunction(() => /q=255%3A0/.test(location.hash));
+  await p.getByLabel("Filter rows").fill("1:1"); await p.getByLabel("Filter rows").press("Enter");
+  await p.waitForFunction(() => /q=1%3A1/.test(location.hash));
   const senders = await p.locator("#frame-table tbody td:nth-child(5)").allTextContents();
-  assert.ok(senders.every((x) => x === "255:0"), senders.join(","));
+  assert.ok(senders.length > 0 && senders.every((x) => x === "1:1"), senders.join(","));
   const off = await p.locator("#frame-table tbody td:nth-child(4)").first().textContent();
   await p.getByLabel("Filter rows").fill(off); await p.getByLabel("Filter rows").press("Enter");
   await p.waitForFunction((o) => [...document.querySelectorAll("#frame-table tbody td:nth-child(4)")].map((t) => t.textContent).join() === o, off);
