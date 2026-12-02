@@ -56,11 +56,12 @@ test('Pages prefix: normal, CRC, inspect, reset and fresh copied GPS use real Wa
   assert.match(await fresh.locator('#scenario-source').innerText(), /scenario-gps.tlog/);
   await fresh.reload(); await done(fresh);
   assert.match(await fresh.locator('#scenario-source').innerText(), /scenario-gps.tlog/);
-  await fresh.locator('.nav a[data-route="frames"]').click();
+  // The old .nav[data-route] links became the Workbench tools (Frames) and the main nav.
+  await fresh.locator('.product-nav a[data-context="frames"]').click();
   assert.match(new URL(fresh.url()).hash, /^#\/frames\?scenario=gps/);
   assert.equal(await fresh.locator('#scenario-select').isVisible(), true);
   assert.equal(new URL(fresh.url()).pathname, prefix);
-  await fresh.locator('.nav a[data-route="capture"]').click();
+  await fresh.evaluate(() => { location.hash = '#/capture'; });
   const upload = fs.readFileSync(path.join(DOCS, 'sample/scenario-heartbeat.tlog'));
   await fresh.locator('#file').setInputFiles({ name: 'public-tab-upload.tlog', mimeType: 'application/octet-stream', buffer: upload });
   await fresh.waitForFunction(() => document.querySelector('#status').textContent === 'public-tab-upload.tlog loaded.');

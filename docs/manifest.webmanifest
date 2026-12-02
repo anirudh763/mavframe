@@ -3,7 +3,7 @@
   "name": "Mavframe · MAVLink capture inspection",
   "short_name": "Mavframe",
   "description": "Inspect MAVLink captures and frame findings on this device.",
-  "start_url": "./#/",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

@@ -339,7 +339,7 @@ test("44 px targets: every interactive element on every screen at 320 and 1440 (
     });
     if (width < 1000) await page.getByRole("button", { name: "Menu", exact: true }).click();
     const caught = await smallTargets(page);
-    const want = width < 1000 ? [/#menu-btn|"Menu"/, /"Capture"/, /tab-bytes|"Bytes"/] : [/"Capture"/, /"Frames"/, /"Format help"/];
+    const want = width < 1000 ? [/#menu-btn|"Menu"/, /"Frames"/, /tab-bytes|"Bytes"/] : [/"Workbench"/, /"Frames"/, /"Help"/];
     for (const re of want) assert.ok(caught.some((x) => re.test(x)), `sabotage at ${width}px caught ${re}: ${caught.join(" | ")}`);
     console.log(`# targets ${width}px: 0 under 44px on ${checked} screen states; sabotage caught ${caught.length}`);
     await page.close();
@@ -473,9 +473,9 @@ test("gate 2: the mobile Menu opens a sheet, keeps focus inside, closes with Esc
     assert.equal(await page.evaluate(() => document.activeElement.id), "menu-btn", "focus back on Menu");
     // Choosing a destination closes the sheet and focuses the new screen's H1.
     await menu.click();
-    await page.locator(".canonical-nav").getByRole("link", { name: "Reports", exact: true }).click();
-    await page.waitForFunction(() => location.pathname === "/reports");
-    assert.equal(await focusedH1(page), "Reports");
+    await page.locator(".canonical-nav").getByRole("link", { name: "Help", exact: true }).click();
+    await page.waitForFunction(() => location.hash === "#/help");
+    assert.equal(await focusedH1(page), "Format help");
     assert.equal(await menu.getAttribute("aria-expanded"), "false");
     await page.close();
   }
@@ -496,11 +496,12 @@ test("gate 2: the mobile Menu opens a sheet, keeps focus inside, closes with Esc
 
 test("gate 3: every route change moves focus to the H1 and sets the title", async () => {
   const page = await openPage();
-  for (const [link, h1, title] of [["Frames", "Frames", "Frames – Mavframe"], ["Format help", "Format help", "Format help – Mavframe"], ["Capture", "Workbench", "Workbench – Mavframe"]]) {
-    await page.locator('nav[aria-label="Inspection tools"]').getByRole("link", { name: link, exact: true }).click();
+  // Frames is in the Workbench tools; Help and Workbench are in the main navigation.
+  for (const [nav, link, h1, title] of [["Inspection tools", "Frames", "Frames", "Frames – Mavframe"], ["Main", "Help", "Format help", "Format help – Mavframe"], ["Main", "Workbench", "Workbench", "Workbench – Mavframe"]]) {
+    await page.locator(`nav[aria-label="${nav}"]`).getByRole("link", { name: link, exact: true }).click();
     await page.waitForFunction((t) => document.title === t, title);
     assert.equal(await focusedH1(page), h1);
-    assert.equal(await page.locator('nav[aria-label="Inspection tools"] a[aria-current="page"]').textContent(), link);
+    assert.equal(await page.locator(`nav[aria-label="${nav}"] a[aria-current="page"]`).textContent(), link);
     // The H1 shows no focus outline across the workspace (only the heading is focused).
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute("tabindex")), "-1");
   }
@@ -512,20 +513,15 @@ test("gate 3: every route change moves focus to the H1 and sets the title", asyn
   await page.close();
 });
 
-test("header Log in and Create account actions focus the visible auth heading", async () => {
+test("landing offers no Log in or Create account; the unlinked auth routes still focus their heading", async () => {
   const page = await openPage({ hash: "#/", noWait: true });
-  for (const [action, title] of [
-    ["Log in", "Log in · Mavframe"],
-    ["Create account", "Create profile · Mavframe"],
-  ]) {
-    await page.goto(base + "#/");
-    await page.waitForFunction(() => document.title === "Mavframe · MAVLink capture inspection");
-    const link = page.locator(".landing-header").getByRole("link", { name: action, exact: true });
-    await link.click();
+  await page.waitForFunction(() => document.title === "Mavframe · MAVLink capture inspection");
+  assert.equal(await page.locator("#screen-landing").getByRole("link", { name: /^(Log in|Create account)$/ }).count(), 0);
+  assert.equal(await page.locator(".landing-header").getByRole("link", { name: /^(Log in|Create account)$/ }).count(), 0);
+  for (const [hash, title] of [["#/login", "Log in · Mavframe"], ["#/signup", "Create profile · Mavframe"]]) {
+    await page.goto(base + hash);
     await page.waitForFunction((expected) => document.title === expected, title);
-    assert.equal(await page.locator("#screen-auth").isVisible(), true);
     await page.waitForFunction(() => document.activeElement.id === "auth-title");
-    assert.equal(await page.evaluate(() => document.activeElement.id), "auth-title");
     assert.equal(await page.locator("#auth-title").getAttribute("tabindex"), "-1");
     assert.equal(await page.locator("#auth-email").isVisible(), true);
   }

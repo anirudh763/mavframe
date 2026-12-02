@@ -90,9 +90,10 @@ for (const width of [320,375,768,1024,1440]) {
     await page.waitForFunction(() => !document.querySelector('#load-sample').disabled);
     await page.locator('#load-sample').click();
     await waitParsed(page,'sample-flight.tlog');
-    for (const [route, title] of [['workbench','Workbench'],['anomalies','Anomaly analysis'],['stream','Hex / binary comparison'],['settings','Settings']]) {
-      if (width < 1000 && ["workbench", "settings"].includes(route)) await page.locator("#menu-btn").click();
-      await page.locator(["workbench", "settings"].includes(route) ? `.canonical-nav [data-canonical="${route}"]` : `[data-product-route="${route}"]`).click();
+    // Settings left the hosted navigation; Help (format help, offline use and support) replaced it.
+    for (const [route, title] of [['workbench','Workbench'],['anomalies','Anomaly analysis'],['stream','Hex / binary comparison'],['help','Format help']]) {
+      if (width < 1000 && ["workbench", "help"].includes(route)) await page.locator("#menu-btn").click();
+      await page.locator(route === 'workbench' ? '.canonical-nav [data-canonical="workbench"]' : route === 'help' ? '.canonical-nav [data-context="help"]' : `[data-product-route="${route}"]`).click();
       await page.waitForFunction(t => document.title.startsWith(t),title);
       assert.equal(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth + 1),true, `${route} root overflow`);
       assert.deepEqual(await smallTargets(page),[],route);
@@ -140,25 +141,17 @@ test('all exact routes reopen offline after public assets are verified', async (
   await context.close();
 });
 
-test('mobile utility disclosures retain focus inside the menu and close before the sheet', async () => {
+test('mobile menu holds only navigation and theme; the support panel fits inside Help', async () => {
   const page = await browser.newPage({serviceWorkers:'block',viewport:{width:375,height:812}});
   await page.goto(base + '#/capture');
   await page.locator('#menu-btn').click();
-  await page.locator('#account-menu > summary').click();
-  await page.keyboard.press('Tab');
-  assert.equal(await page.locator(':focus').getAttribute('id'),'profile-link');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#account-menu').getAttribute('open'),null);
-  assert.equal(await page.locator('#menu-btn').getAttribute('aria-expanded'),'true');
-  assert.equal(await page.locator(':focus').getAttribute('id'),'account-label');
+  assert.equal(await page.locator('#sheet details:visible').count(),0,'no account, app or support disclosures in the menu');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#menu-btn').getAttribute('aria-expanded'),'false');
   assert.equal(await page.locator(':focus').getAttribute('id'),'menu-btn');
   await page.locator('#menu-btn').click();
-  await page.locator('.support-tools > summary').click();
+  await page.locator('.canonical-nav [data-context="help"]').click();
   const panel = await page.locator('.support-panel').boundingBox();
   assert.ok(panel.x >= 0 && panel.x + panel.width <= 375, JSON.stringify(panel));
-  await page.locator('.support-tools > summary').press('Escape');
-  assert.equal(await page.locator('.support-tools').getAttribute('open'),null);
   await page.close();
 });

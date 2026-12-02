@@ -33,7 +33,7 @@ Web tests that no gate runs, run one at a time:
 | `test_custom_dialect.mjs` | 6/6 |
 | `test_link_health.mjs` | 3/3 |
 | `test_local_profile.mjs` | 21/21 |
-| `test_pages_scenarios.mjs` | **0/1**: waits for `.nav a[data-route="frames"]`, which the current navigation no longer has. The test is stale, not the product: the navigation changed in `e31bca6` and the scenario tests that target it (`test_scenario_ui.mjs`, `test_scenarios.mjs`) pass. |
+| `test_pages_scenarios.mjs` | **0/1**: waits for `.nav a[data-route="frames"]`, which the current navigation no longer has. The selector was stale, but updating it showed a product regression too: the new Frames tab dropped the loaded scenario from its link, so a copied URL lost it. Agent 3 fixed both (see Phase 3). |
 | `test_private_operations.mjs` | 6/6 |
 | `test_product_routes.mjs` | 18/18 |
 | `test_scenario_ui.mjs` | 10/10 |
@@ -57,7 +57,7 @@ Web tests that no gate runs, run one at a time:
    canonical, share-card and any remaining app links.
 5. **Account and sign-in wording on the public page.** The landing header offers "Log in" and a local-profile form;
    a "Team and cloud interest" section and an optional cloud-sync panel are reachable. → Agent 3.
-6. **Stale test.** `test_pages_scenarios.mjs` (above). → Agent 3, which owns navigation.
+6. **Stale test and a scenario-link regression.** `test_pages_scenarios.mjs` (above). → Agent 3, which owns navigation; fixed there.
 7. **Published non-app documents.** `docs/CLOUD_SYNC.md`, `docs/ENVIRONMENT.md`, `docs/SUPABASE_SYNC_SETUP.sql`,
    `docs/UPGRADE_CONTRACT.md` and `docs/verification/*.md` ship with the site. Root `FINOPS_AND_PRICING.md`,
    `SERVER_WORKSPACES.md` and `INTERVIEW_BRIEF.md` describe proposals or older code. → Agent 4.
@@ -154,6 +154,20 @@ Acceptance checks:
 - `CACHE` bumped; frozen paths unchanged.
 - Built after Agent 4 merged (a change from the original order, so that the branch starts from the newest `main` and
   its Vercel preview exists on first push). Live `main` keeps the Agent 3 items until the owner merges it.
+
+Outcome (draft PR, issue #27):
+- Navigation is Overview, Workbench and Help. Help holds format help, offline use and support. Reports and Settings
+  appear only where the server stores data (the `server-persistence` marker); on the static site Reports has no
+  content without a capture, and Workbench already exports.
+- Unlinked, code and tests kept: the account menu, Log in / Create account links (header, landing, workspace bar),
+  Save to profile, the landing "Team and cloud interest" form and the `<server-workspace>` panels. The "Other apps"
+  menus and the landing's separate offline line were removed.
+- Reachable only by typing the URL: `/settings`, `/reports`, `/system`, `#/login`, `#/signup`, `#/profile`, `#/saved`.
+  `/settings` and `/system` still request `/healthz`, `/readyz`, `/api/system` and `/metrics`; on Vercel those are 404.
+- On the GitHub Pages copy (`/mavframe/`), the main navigation links are absolute (`/workbench`) and leave the prefix.
+  Vercel is the hosted target, so this was left.
+- `test_crawl.mjs` passes 8/8 on the branch and fails 5 of 8 on `main`'s `docs/` (its axe, width and target-size checks
+  pass on both). Screenshots before and after, at 390 and 1440 px, are in `handbook/assets/agent3/`.
 
 ## Phase 4: Agent 4, DevOps and Docs (`chore/ci-vercel-readme`)
 

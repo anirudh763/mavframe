@@ -505,8 +505,8 @@ test("monospace only for offsets and hex; one face for headers; 44 px controls",
 test("Source on GitHub looks like a link; the primary button has a hover state", async () => {
   const page = await openPage();
   const r = await page.evaluate(() => {
-    const repo = document.querySelector(".rail-foot a[href='https://github.com/anirudh763/mavframe']");
-    const prose = document.querySelector("#screen-help a[target='_blank']");
+    const repo = document.querySelector(".support-panel a[href='https://github.com/anirudh763/mavframe']");
+    const prose = document.querySelector("#screen-help p a[target='_blank']");
     return { deco: getComputedStyle(repo).textDecorationLine, color: getComputedStyle(repo).color, link: getComputedStyle(prose).color };
   });
   assert.match(r.deco, /underline/);
