@@ -9,7 +9,7 @@ import path from "node:path";
 import { chromium, startServer, DOCS, waitParsed, axeViolations } from "./browser.mjs";
 import { loadParser, analyze } from "../../docs/js/core.js";
 
-let server, base, browser, reversed, noise;
+let server, base, browser, reversed, outlier, noise;
 before(async () => {
   ({ server, base } = await startServer());
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
@@ -19,6 +19,9 @@ before(async () => {
   reversed = Buffer.from(sample);
   const at = (i) => r.frames.off[i] - 8;
   reversed.copy(reversed, at(40), at(10), at(10) + 8);
+  // A damaged .tlog: one record time corrupted about 31 years into the future (a second reversal follows it).
+  outlier = Buffer.from(reversed);
+  outlier.writeBigUInt64BE(outlier.readBigUInt64BE(at(60)) + 10n ** 15n, at(60));
   // Deterministic random bytes (not MAVLink).
   noise = Buffer.alloc(4096); let s = 12345;
   for (let i = 0; i < noise.length; i++) { s = (s * 1103515245 + 12345) >>> 0; noise[i] = s >>> 24; }
@@ -96,6 +99,12 @@ test("F3/AD-11: a .tlog with one timestamp reversal keeps time, duration and rat
   assert.match(await p.locator("#msg-rates-note").innerText(), /1 timestamp reversal/);
   await p.locator("#view-frames").click();
   assert.match(await p.locator("#frame-table tbody tr").first().locator("td").nth(2).textContent(), /^\d+\.\d{3}$/);
+  await p.goto(base + "workbench"); await parserReady(p);
+  await p.locator("#file").setInputFiles({ name: "outlier.tlog", mimeType: "application/octet-stream", buffer: outlier });
+  await waitParsed(p, "outlier.tlog");
+  const span = Number.parseFloat(await p.locator("#m-duration").innerText());
+  assert.ok(span > 0 && span < 3600, `one corrupted record time must not stretch the duration: ${span} s`);
+  assert.match(await p.locator("#m-duration").innerText(), /2 timestamp reversals/);
   await context.close();
 });
 

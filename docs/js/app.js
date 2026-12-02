@@ -124,14 +124,15 @@ function yieldToBrowser() {
   return new Promise((resolve) => { waiting.push(resolve); channel.port2.postMessage(0); });
 }
 
-// AD-11: a .tlog keeps time mode when its record times span a positive interval; reversals are labelled, not fatal.
-const timeMode = () => !!state.result && state.result.maxTs > state.result.minTs;
-const spanS = (r) => ((r.maxTs - r.minTs) / 1e6).toFixed(1);
+// AD-11: a .tlog keeps time mode when its first and last record times span a positive interval; reversals are
+// labelled, not fatal. First and last (not min and max) so one corrupted record time cannot stretch the span.
+const timeMode = () => !!state.result && state.result.endTs > state.result.firstTs;
+const spanS = (r) => ((r.endTs - r.firstTs) / 1e6).toFixed(1);
 const reversalText = (n) => `${fmt(n)} timestamp reversal${n === 1 ? "" : "s"}; times are record order, not flight time`;
 function relTime(ts) {
   const r = state.result;
-  if (!r || Number.isNaN(ts) || Number.isNaN(r.minTs)) return "";
-  return ((ts - r.minTs) / 1e6).toFixed(3);
+  if (!r || Number.isNaN(ts) || Number.isNaN(r.firstTs)) return "";
+  return ((ts - r.firstTs) / 1e6).toFixed(3);
 }
 
 // ---------- routes ----------
@@ -843,7 +844,7 @@ function renderCapture() {
   set("m-rejects", fmt(r.rejects), r.timestampArtifacts ? `incompat flags; ${fmt(r.timestampArtifacts)} 0xFD bytes inside timestamps ignored` : "unsupported incompat flags");
   set("m-duration", timeMode() ? `${spanS(r)} s` : "n/a",
     !timeMode() ? (r.format === "tlog" ? "no usable .tlog record timestamps" : "raw streams carry no timestamps")
-      : r.timestampReversals ? reversalText(r.timestampReversals) : new Date(r.minTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC",
+      : r.timestampReversals ? reversalText(r.timestampReversals) : new Date(r.firstTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC",
     r.timestampReversals ? "warn" : "");
   $("view-frames").textContent = `Inspect ${fmt(rowIndex(r).length)} frames`;
   renderMessages();
@@ -1045,7 +1046,7 @@ function stepIssue(dir) {
 // ---------- timeline ----------
 function xOf(ts, off, frameIndex = null) {
   const r = state.result;
-  if (timeMode() && !Number.isNaN(ts)) return Math.min(1, Math.max(0, (ts - r.minTs) / (r.maxTs - r.minTs)));
+  if (timeMode() && !Number.isNaN(ts)) return Math.min(1, Math.max(0, (ts - r.firstTs) / (r.endTs - r.firstTs)));
   if (frameIndex !== null && Number.isFinite(frameIndex)) return r.frameCount ? frameIndex / r.frameCount : 0;
   return r.byteLength ? off / r.byteLength : 0;
 }
@@ -1056,9 +1057,9 @@ function densityBins(count) {
   const bins = new Uint32Array(count);
   const useTime = timeMode();
   const { ts, off } = r.frames;
-  const span = useTime ? r.maxTs - r.minTs : r.frameCount || 1;
+  const span = useTime ? r.endTs - r.firstTs : r.frameCount || 1;
   for (let i = 0; i < r.frameCount; i++) {
-    const v = useTime && !Number.isNaN(ts[i]) ? (ts[i] - r.minTs) / span : i / (r.frameCount || 1);
+    const v = useTime && !Number.isNaN(ts[i]) ? (ts[i] - r.firstTs) / span : i / (r.frameCount || 1);
     const k = Math.floor(v * count);
     bins[k < 0 ? 0 : k >= count ? count - 1 : k]++;
   }
@@ -1111,7 +1112,7 @@ function renderTimeline(sel) {
   $("timeline-desc").textContent = `Timeline over ${span}: ${fmt(r.validFrames)} valid frames, ${fmt(r.crcErrors)} CRC failures, ${fmt(r.unsupported)} unsupported message ids, ` +
     `${fmt(r.gaps)} sequence gaps, ${fmt(r.duplicates + r.reorders)} duplicate or out-of-order sequence numbers. Use Previous issue and Next issue to step through them.`;
   $("axis-start").textContent = timeMode() ? "0 s" : "0";
-  $("axis-unit").textContent = !timeMode() ? "frame index (no usable record timestamps)" : r.timestampReversals ? `untrusted .tlog record time since the earliest record; ${reversalText(r.timestampReversals)}` : "untrusted .tlog record time since first frame";
+  $("axis-unit").textContent = !timeMode() ? "frame index (no usable record timestamps)" : r.timestampReversals ? `untrusted .tlog record time since first frame; ${reversalText(r.timestampReversals)}` : "untrusted .tlog record time since first frame";
   $("axis-end").textContent = timeMode() ? `${spanS(r)} s` : fmt(r.validFrames);
   const health = buildLinkHealthTimeline(r);
   $("link-health-axis").textContent = `Axis: ${health.axis}. Rates are valid parser frames per interval, not a radio arrival-rate measurement.`;
