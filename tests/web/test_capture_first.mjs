@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, startServer, DOCS, waitParsed, axeViolations } from "./browser.mjs";
-import { loadParser, analyze } from "../../docs/js/core.js";
+import { loadParser, analyze, recordClock } from "../../docs/js/core.js";
 
 let server, base, browser, reversed, outlier, noise, lastBefore, lastPlusDay, damaged, skewed;
 before(async () => {
@@ -418,4 +418,24 @@ test("AD-11: a selected rejected candidate is marked on the timeline at its row 
   const expected = (t / duration) * (w - 8) + 4;
   assert.ok(Math.abs(x - expected) <= 2, `cursor at ${x}, row time ${t} s of ${duration} s puts it at ${expected.toFixed(1)}`);
   await context.close();
+});
+
+test("AD-10: every example in the filter placeholder finds rows in the bundled sample", async () => {
+  const { context, p } = await page(1440, 900);
+  await p.goto(base + "#/frames"); await waitParsed(p, "sample-flight.tlog");
+  const examples = (await p.getByLabel("Filter rows").getAttribute("placeholder")).split(/,\s*|\s+or\s+/).map((x) => x.trim()).filter(Boolean);
+  assert.ok(examples.length >= 3, examples.join("|"));
+  for (const q of examples) {
+    await p.getByLabel("Filter rows").fill(q); await p.getByLabel("Filter rows").press("Enter");
+    await p.waitForFunction((v) => new URLSearchParams(location.hash.split("?")[1]).get("q") === v, q);
+    assert.ok(await p.locator("#frame-table tbody tr[data-pos]").count() >= 1, `placeholder example "${q}" finds no rows`);
+  }
+  await context.close();
+});
+
+test("AD-11: the clock cannot tell a restart from bad record times (the documented 100, 130, 131, 101, 102 s case)", () => {
+  const ts = Float64Array.from([100, 130, 131, 101, 102], (x) => x * 1e6);
+  const c = recordClock({ frameCount: ts.length, frames: { ts } });
+  assert.equal(c.duration.toFixed(1), "32.0");
+  assert.equal(c.jumps, 0);
 });

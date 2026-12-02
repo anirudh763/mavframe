@@ -60,16 +60,15 @@ export function rowInfo(r, ref) {
     sysid: it.sysid, compid: it.compid, seq: it.seq, ts: it.ts, iflags: it.iflags, frame: null, seqIssue: null, issue: it };
 }
 
-// Text filter (AD-10): "s:c" matches sender sys:comp, 0x… a byte offset, digits a message id or byte offset, anything else a
+// Text filter (AD-10): "s:c" matches sender sys:comp, a decimal or 0x number a message id or byte offset, anything else a
 // case-insensitive substring of the message name ("id N" for unnamed ids). Returns null for no filter.
 export function textMatcher(q) {
   const t = String(q ?? "").trim().toLowerCase();
   if (!t) return null;
   const sc = /^(\d{1,3}):(\d{1,3})$/.exec(t);
   if (sc) return (row) => row.sysid === Number(sc[1]) && row.compid === Number(sc[2]);
-  // 0x362A is a byte offset; a bare number is a message id or a byte offset.
-  if (/^0x[0-9a-f]{1,8}$/.test(t)) { const off = Number.parseInt(t.slice(2), 16); return (row) => row.off === off; }
-  if (/^\d{1,10}$/.test(t)) { const n = Number(t); return (row) => row.msgid === n || row.off === n; }
+  // A number, decimal or 0x hex, is a message id or a byte offset.
+  if (/^(0x[0-9a-f]{1,8}|\d{1,10})$/.test(t)) { const n = Number(t); return (row) => row.msgid === n || row.off === n; }
   return (row) => (messageName(row.msgid) || `id ${row.msgid}`).toLowerCase().includes(t);
 }
 

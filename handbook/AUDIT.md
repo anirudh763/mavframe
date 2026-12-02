@@ -69,12 +69,12 @@ Same script and captures. Before and after screenshots: [handbook/assets/capture
 | Rows in the first screen on Anomalies at 390x844 | 0 | **2** |
 | Tabs marked current on Anomalies | 2 | **1** |
 | Random-bytes status | "Choose Normal heartbeat to compare" | "No supported MAVLink frames found in notmav.bin: ... Check the Format setting, or open a .tlog or raw MAVLink v1/v2 capture." |
-| Damaged `.tlog` duration | n/a, "no timestamps in raw streams" | **155.6 s** (its real first-to-last span), "38 timestamp reversals and 15 jumps over 60 s not counted; record-order time, not flight time" (warning style) |
+| Damaged `.tlog` duration | n/a, "no timestamps in raw streams" | its real first-to-last span, "38 timestamp reversals and 15 jumps over 60 s not counted; record-order time, not flight time" (warning style) |
 | Damaged `.tlog` first five rates | n/a x 5 | 1.97, 2.75, 2.74, n/a, 60.33 Hz, on the same clock as the duration, with the same note |
 | Message types with Count 0 | 7 | **0** |
 | `/settings`, `/system`, `/reports` on the static host | 4 x 404 each; "this server" copy | land on Workbench; **no** health or API requests; no server copy |
 | `#/login`, `#/signup`, `#/profile`, `#/saved` on the static host | local-profile shell | land on `#/capture`; server mode unchanged |
-| Text filter, whole-row click | none; link only | `Filter rows` (name, `sys:comp`, message id or decimal offset, `0x` hex offset; `q` in the URL); any cell selects unless text is being selected |
+| Text filter, whole-row click | none; link only | `Filter rows` (name, `sys:comp`, or a decimal or `0x` number as message id or offset; `q` in the URL); any cell selects unless text is being selected |
 
 The second pass found one regression before release, now fixed: the first build measured the damaged `.tlog` from its
 earliest to its latest record, and one corrupted record time made the duration 2,533,274,793 s. A first fix used the

@@ -121,9 +121,10 @@ time with one record-order clock over the retained frames. A record adds time on
 last accepted record time; a reversal or a larger jump adds nothing. If the next record continues from the odd
 record, the log resumed there (the gap is not counted); if it continues from the old time, the odd record was a
 single corrupted value. A record that ran ahead by under 60 s and is followed by one continuing from before it is
-also a single corrupted value: its step is taken back. So on a log whose first and last records are sound, the
-duration is at most last minus first (on the review's damaged log it equals it, 155.6 s); it can exceed that only
-when the log really restarts from an earlier time and runs on, and the reversal count then says so. Duration, row times, timeline positions and every message and sender rate come from this
+also a single corrupted value: its step is taken back. The clock cannot tell a log that restarts from an earlier
+time from bad record times: after a backward step it counts forward again from the new time, so the duration can
+exceed last minus first (record times 100, 130, 131, 101, 102 s give 32.0 s, not 2 s). The reversal count next to
+the duration is the signal that record time is not flight time. Duration, row times, timeline positions and every message and sender rate come from this
 clock, so a rate times the duration it covers matches the frame count. The duration names what it left out
 ("N timestamp reversals and M jumps over 60 s not counted; record-order time, not flight time") with a warning style,
 and the rates note repeats it. Time mode is off only when fewer than two retained frames carry a time or the clock
