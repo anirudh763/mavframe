@@ -54,3 +54,47 @@ Persona notes:
    (finding 5).
 9. Cut filler copy: "Run Interactive Demo", the "Parser: Ready" tile, the Quick start's profile wording (finding 8).
 10. Caption the frame table and expose the total row count (finding 9).
+
+## Second pass, on `feat/capture-first-workbench` (2026-12-02)
+
+Same script and captures. Before and after screenshots: [handbook/assets/capture-first/](assets/capture-first/).
+
+| Check | Before | After |
+|---|---|---|
+| First headings on Workbench after opening a capture | Workbench, Try a packet scenario | Workbench, Message types; "Sample scenarios" is a closed disclosure at the end |
+| Frame list at 1440x900 after the demo | 540x224 px, 5 rows, scrollWidth 965 vs 538 | 568x417 px, **10 rows**, scrollWidth 566 vs 566 |
+| Selected row visible after the demo (1440) | no | **yes**; Tab reaches it in 1 press |
+| Rows in the first screen on Anomalies at 390x844 | 0 | **2** |
+| Tabs marked current on Anomalies | 2 | **1** |
+| Random-bytes status | "Choose Normal heartbeat to compare" | "No supported MAVLink frames found in notmav.bin: ... Check the Format setting, or open a .tlog or raw MAVLink v1/v2 capture." |
+| Damaged `.tlog` duration | n/a, "no timestamps in raw streams" | **155.6 s**, "38 timestamp reversals; times are record order, not flight time" |
+| Damaged `.tlog` first five rates | n/a x 5 | 1.97, 2.75, n/a, n/a, 60.45 Hz, with an "approximate" note |
+| Message types with Count 0 | 7 | **0** |
+| `/settings`, `/system`, `/reports` on the static host | 4 x 404 each; "this server" copy | land on Workbench; **no** health or API requests; no server copy |
+| Text filter, whole-row click | none; link only | `Filter rows` (name, `sys:comp`, offset; `q` in the URL); any cell selects |
+
+The second pass found one regression before release, now fixed: the first build measured the damaged `.tlog` from its
+earliest to its latest record, and one corrupted record time made the duration 2,533,274,793 s. It now uses the first
+and last records (AD-11), and a test pins a record 31 years ahead.
+
+Persona notes:
+
+- **First-time phone user.** "My file is first. Samples are one tap away at the bottom. Anomalies shows rows without
+  scrolling, but the table still scrolls sideways at 390 px for the Seq and Note columns."
+- **Daily drone-log expert.** "Ten rows, every column, a filter I can type `GPS` or `1:1` into, and real rates on a
+  damaged log with the reversal count beside them. There is no expression language like Wireshark's or mavlogdump's
+  `--condition`; one text box covers my common cases."
+- **Keyboard and screen-reader user.** "One current tab. The table has a caption and says how many rows exist. On
+  Frames the selected row is one Tab away. No human screen-reader session was run."
+- **Maintainer.** "No server traffic from the static site, and the server views still work behind the marker (20/20
+  server-mode tests). The local-profile login is still reachable by URL: it is browser-only and makes no request, so
+  AD-5 keeps it; unlinking or removing it is an owner call."
+
+### Ranked: what is still inconvenient
+
+1. At 390 px the frame table scrolls sideways inside its region (scrollWidth 984 vs 356). A card or two-line row
+   layout for phones is the next step.
+2. No filter expressions (`msg == GPS_RAW_INT && seq > 10`). One text box only.
+3. `#/login`, `#/signup`, `#/profile` and `#/saved` remain reachable by URL on the static host (AD-5, owner decision).
+4. A `.tlog` whose first or last record time is corrupted still shows a stretched duration; the reversal count is
+   shown next to it.
