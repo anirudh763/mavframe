@@ -121,11 +121,14 @@ function yieldToBrowser() {
   return new Promise((resolve) => { waiting.push(resolve); channel.port2.postMessage(0); });
 }
 
-const timeMode = () => state.result && !state.result.timestampReversals && !Number.isNaN(state.result.firstTs) && state.result.endTs > state.result.firstTs;
+// AD-11: a .tlog keeps time mode when its record times span a positive interval; reversals are labelled, not fatal.
+const timeMode = () => !!state.result && state.result.maxTs > state.result.minTs;
+const spanS = (r) => ((r.maxTs - r.minTs) / 1e6).toFixed(1);
+const reversalText = (n) => `${fmt(n)} timestamp reversal${n === 1 ? "" : "s"}; times are record order, not flight time`;
 function relTime(ts) {
   const r = state.result;
-  if (!r || Number.isNaN(ts) || Number.isNaN(r.firstTs)) return "";
-  return ((ts - r.firstTs) / 1e6).toFixed(3);
+  if (!r || Number.isNaN(ts) || Number.isNaN(r.minTs)) return "";
+  return ((ts - r.minTs) / 1e6).toFixed(3);
 }
 
 // ---------- routes ----------
@@ -825,15 +828,19 @@ function renderCapture() {
   set("m-skipped", fmt(r.skippedBytes), `of ${fmt(r.byteLength)} bytes`);
   set("m-unsupported", fmt(r.unsupported), "unknown message id: not checked, not counted as corrupt");
   set("m-rejects", fmt(r.rejects), r.timestampArtifacts ? `incompat flags; ${fmt(r.timestampArtifacts)} 0xFD bytes inside timestamps ignored` : "unsupported incompat flags");
-  set("m-duration", timeMode() ? `${((r.endTs - r.firstTs) / 1e6).toFixed(1)} s` : "n/a",
-    timeMode() ? new Date(r.firstTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "no timestamps in raw streams");
+  set("m-duration", timeMode() ? `${spanS(r)} s` : "n/a",
+    !timeMode() ? (r.format === "tlog" ? "no usable .tlog record timestamps" : "raw streams carry no timestamps")
+      : r.timestampReversals ? reversalText(r.timestampReversals) : new Date(r.minTs / 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC",
+    r.timestampReversals ? "warn" : "");
   $("view-frames").textContent = `Inspect ${fmt(rowIndex(r).length)} frames`;
   renderMessages();
 }
 
 function renderMessages() {
   const r = state.result;
-  const hz = (v) => (Number.isNaN(v) || r.timestampReversals ? "n/a" : v.toFixed(2));
+  const hz = (v) => (Number.isNaN(v) ? "n/a" : v.toFixed(2));
+  $("msg-rates-note").hidden = !r.timestampReversals;
+  $("msg-rates-note").textContent = r.timestampReversals ? `Rates use .tlog record times and are approximate: ${reversalText(r.timestampReversals)}.` : "";
   const rows = r.messages.map((m) => {
     const many = m.sources.length > 1;
     return el("tr", {},
@@ -1016,7 +1023,7 @@ function stepIssue(dir) {
 // ---------- timeline ----------
 function xOf(ts, off, frameIndex = null) {
   const r = state.result;
-  if (timeMode() && !Number.isNaN(ts)) return (ts - r.firstTs) / (r.endTs - r.firstTs);
+  if (timeMode() && !Number.isNaN(ts)) return Math.min(1, Math.max(0, (ts - r.minTs) / (r.maxTs - r.minTs)));
   if (frameIndex !== null && Number.isFinite(frameIndex)) return r.frameCount ? frameIndex / r.frameCount : 0;
   return r.byteLength ? off / r.byteLength : 0;
 }
@@ -1027,9 +1034,9 @@ function densityBins(count) {
   const bins = new Uint32Array(count);
   const useTime = timeMode();
   const { ts, off } = r.frames;
-  const span = useTime ? r.endTs - r.firstTs : r.frameCount || 1;
+  const span = useTime ? r.maxTs - r.minTs : r.frameCount || 1;
   for (let i = 0; i < r.frameCount; i++) {
-    const v = useTime && !Number.isNaN(ts[i]) ? (ts[i] - r.firstTs) / span : i / (r.frameCount || 1);
+    const v = useTime && !Number.isNaN(ts[i]) ? (ts[i] - r.minTs) / span : i / (r.frameCount || 1);
     const k = Math.floor(v * count);
     bins[k < 0 ? 0 : k >= count ? count - 1 : k]++;
   }
@@ -1078,12 +1085,12 @@ function renderTimeline(sel) {
     }
   }
   svg.replaceChildren(...kids);
-  const span = timeMode() ? `${((r.endTs - r.firstTs) / 1e6).toFixed(1)} seconds` : `${fmt(r.validFrames)} frame indices`;
+  const span = timeMode() ? `${spanS(r)} seconds` : `${fmt(r.validFrames)} frame indices`;
   $("timeline-desc").textContent = `Timeline over ${span}: ${fmt(r.validFrames)} valid frames, ${fmt(r.crcErrors)} CRC failures, ${fmt(r.unsupported)} unsupported message ids, ` +
     `${fmt(r.gaps)} sequence gaps, ${fmt(r.duplicates + r.reorders)} duplicate or out-of-order sequence numbers. Use Previous issue and Next issue to step through them.`;
   $("axis-start").textContent = timeMode() ? "0 s" : "0";
-  $("axis-unit").textContent = timeMode() ? "untrusted .tlog record time since first frame" : "frame index (no usable monotonic record timestamps)";
-  $("axis-end").textContent = timeMode() ? `${((r.endTs - r.firstTs) / 1e6).toFixed(1)} s` : fmt(r.validFrames);
+  $("axis-unit").textContent = !timeMode() ? "frame index (no usable record timestamps)" : r.timestampReversals ? `untrusted .tlog record time since the earliest record; ${reversalText(r.timestampReversals)}` : "untrusted .tlog record time since first frame";
+  $("axis-end").textContent = timeMode() ? `${spanS(r)} s` : fmt(r.validFrames);
   const health = buildLinkHealthTimeline(r);
   $("link-health-axis").textContent = `Axis: ${health.axis}. Rates are valid parser frames per interval, not a radio arrival-rate measurement.`;
   const frameRows = rowIndex(r);

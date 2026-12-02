@@ -206,6 +206,8 @@ export async function analyze(bytes, opts = {}) {
   let firstCaptureTs = NaN;
   let timestampReversals = 0;
   let lastTs = NaN;
+  let minTs = NaN;
+  let maxTs = NaN;
 
   function senderEntry(sysid, compid) {
     const key = (sysid << 8) | compid;
@@ -326,6 +328,8 @@ export async function analyze(bytes, opts = {}) {
         framesWithTs++;
         if (Number.isNaN(firstCaptureTs)) firstCaptureTs = t;
         if (t < lastTs) timestampReversals++;
+        if (!(t >= minTs)) minTs = t;
+        if (!(t <= maxTs)) maxTs = t;
         lastTs = t;
       }
       const key = (e.sysid << 8) | e.compid;
@@ -438,6 +442,8 @@ export async function analyze(bytes, opts = {}) {
     skippedBytes: stats.dropped_bytes - (tlog ? 8 * framesWithTs : 0),
     firstTs,
     endTs,
+    minTs, // earliest and latest record times; differ from firstTs/endTs only after a reversal
+    maxTs,
     stats,
   };
 }

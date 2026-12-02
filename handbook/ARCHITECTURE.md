@@ -108,12 +108,14 @@ filter (`q` in the URL) matches message name, `sys:comp` or byte offset, combine
 Filtering is done by `filterRows` over parser output, never by re-parsing.
 
 **AD-11. Degraded timestamps are labelled, not dropped.**
-Binds: `core.js` result fields, `app.js` (`timeMode`, Capture summary, message rates, timeline), `capture-report.js`.
+Binds: `core.js` result fields (`minTs`, `maxTs`), `app.js` (`timeMode`, Capture summary, message rates, timeline).
 Prevents: one reversed `.tlog` timestamp turning every time and rate into "n/a" with no reason. Rule: a `.tlog` keeps
 time mode when its earliest and latest record times span a positive interval; reversals are counted and shown next to the
 duration and rates ("N timestamp reversals; times are record order, not flight time"). Rates are shown with that
 label. Time mode is off only when no record has a plausible timestamp, and then the reason names the actual cause
-(raw stream, or no usable timestamps) rather than "raw streams" for a `.tlog`.
+(raw stream, or no usable timestamps) rather than "raw streams" for a `.tlog`. Exported reports (`capture-report.js`), link-health bins and
+scenario rate checks stay conservative: with any reversal they report no duration or rate and record the reversal
+count, so evidence files never carry an approximate rate.
 
 ## Seed (true today, owned by the code)
 
