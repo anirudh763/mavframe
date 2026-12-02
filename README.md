@@ -38,13 +38,15 @@ damage, which changes what counts as a frame.
 Use one small parser everywhere. Mavframe's parser is C99, takes one byte at a time, and never allocates memory on
 the heap. It reports every frame it accepts and counts every candidate it rejects and why. The same C file is compiled
 to WebAssembly and used unchanged in the browser. Both tools use it to identify frame boundaries and check CRCs.
-The public site serves static code and samples. When you open a capture, the bytes and findings stay in browser
-memory. Exports are local downloads. The separately run [private server mode](handbook/ARCHITECTURE.md#implemented-private-server-mode)
-can save a workspace to local SQLite when the user explicitly saves.
+The public site serves static code and samples and analyzes captures in your browser without uploading them.
+Exports download to your device. The Share action previews the selected finding or report before handing it to
+your device's share sheet or clipboard. A finding can include payload bytes if you opt in.
+The separately run [private server mode](handbook/ARCHITECTURE.md#implemented-private-server-mode)
+can save a workspace to local SQLite when you explicitly save.
 
 ```mermaid
 flowchart LR
-  subgraph Browser["Your browser: capture bytes, findings and reports stay here"]
+  subgraph Browser["Your browser: capture processing"]
     B["Capture bytes"] --> P["C99 parser<br/>(src/mavframe.c as Wasm)"]
     P --> E["Frame events"] --> F["Findings"] --> R["Report"]
   end
