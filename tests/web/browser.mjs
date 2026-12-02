@@ -19,7 +19,9 @@ export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa",
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm",
   ".woff2": "font/woff2", ".tlog": "application/octet-stream", ".png": "image/png", ".svg": "image/svg+xml", ".txt": "text/plain", ".md": "text/plain", ".sql": "text/plain", ".json": "application/json", ".webmanifest": "application/manifest+json" };
 
-export async function startServer() {
+// serverMode: inject the marker the persistence server adds (tools/http_server.py), for suites that test the
+// server-mode surfaces (local profiles, System) against this static harness.
+export async function startServer({ serverMode = false } = {}) {
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, "http://x").pathname;
     const rel = ["/", "/overview", "/workbench", "/reports", "/settings", "/anomalies", "/stream", "/system"].includes(pathname) ? "index.html" : decodeURIComponent(pathname).replace(/^\/+/, "");
@@ -33,7 +35,8 @@ export async function startServer() {
       // Only the local browser harness talks to its loopback test receivers.
       // The shipped CSP stays same-origin until an owner allowlists one exact
       // HTTPS provider origin in their built/static configuration.
-      const html = fs.readFileSync(file, "utf8").replace("connect-src 'self';", "connect-src 'self' http://localhost:* http://127.0.0.1:*;");
+      let html = fs.readFileSync(file, "utf8").replace("connect-src 'self';", "connect-src 'self' http://localhost:* http://127.0.0.1:*;");
+      if (serverMode) html = html.replace("<head>", '<head><meta name="server-persistence" content="enabled">');
       res.end(html);
     } else fs.createReadStream(file).pipe(res);
   });

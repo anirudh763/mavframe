@@ -157,6 +157,11 @@ test("F2/AD-10: the text filter matches name, sys:comp and offset, survives relo
 
 test("F4/AD-5: on a static host, server views fall back to Workbench without health or API requests", async () => {
   const { context, p } = await page();
+  for (const hash of ["#/login", "#/signup", "#/profile", "#/saved"]) {
+    await p.goto(base + hash); await parserReady(p);
+    assert.equal(new URL(p.url()).hash, "#/capture", hash);
+    assert.equal(await p.locator("#screen-auth, #screen-profile, #screen-saved").filter({ visible: true }).count(), 0, hash);
+  }
   for (const route of ["settings", "system", "reports"]) {
     p.requests.length = 0;
     await p.goto(base + route); await parserReady(p);
@@ -268,5 +273,15 @@ test("F2/AD-10: at 390x844 a frame row is in the first screen on Frames and Anom
     const top = await p.locator("#frame-table tbody tr").first().evaluate((tr) => tr.getBoundingClientRect().top);
     assert.ok(top + 22 < 844, `${tab}: first row at ${Math.round(top)} px`);
   }
+  await context.close();
+});
+
+test("edge: re-rendering (closing and reopening Sample scenarios) keeps the scenario the user picked", async () => {
+  const { context, p } = await page();
+  await p.goto(base + "workbench"); await parserReady(p);
+  const summary = p.locator("#scenario-drawer > summary");
+  await summary.click(); await p.locator("#scenario-select").selectOption("gps");
+  await summary.click(); await summary.click();
+  assert.equal(await p.locator("#scenario-select").inputValue(), "gps");
   await context.close();
 });

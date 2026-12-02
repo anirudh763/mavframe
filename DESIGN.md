@@ -43,9 +43,11 @@ capture command bar and linked packet bench determine composition, palette and t
   theme choice and source link. There is one page banner. Location and Back are a labelled region, without a second banner.
 - Capture begins with the real horizontal file/sample/format command bar and an adjoining status/progress strip. The
   loaded capture follows as a source line, numeric summary, qualified assumptions and a message-type table. Counts come
-  from the parser; the sample is labelled synthetic and never presented as a real flight.
+  from the parser; the sample is labelled synthetic and never presented as a real flight. Synthetic scenarios sit in one
+  closed "Sample scenarios" disclosure after the capture on every Workbench view (handbook/ARCHITECTURE.md AD-8).
 - At `(min-width: 1200px) and (min-height: 880px)`, Frames fills the available desktop height. The left column contains
-  heading, qualified capture counts, timeline, filters and independently scrolling frame rows. The right column contains
+  heading, qualified capture counts, timeline, filters (check chips, Message, "Filter rows") and independently
+  scrolling frame rows, with every column visible and the selected row kept in view (AD-10). The right column contains
   CRC wire/computed/result, the independently scrolling field tree, bytes and payload-opt-in export. The existing
   threshold and route adaptation remain unchanged. The masthead replaces the old sidebar; the redundant location line
   is visually hidden on this screen, while its breadcrumb remains available to assistive technology.
@@ -62,13 +64,13 @@ capture command bar and linked packet bench determine composition, palette and t
 | Route | Screen |
 |---|---|
 | `#/capture` | Open a file or the engineering sample; summary and message types |
-| `#/frames?check=&msg=&page=` | Timeline, filters and frame list; analyzer when it fits |
+| `#/frames?check=&msg=&q=&page=` | Timeline, filters and frame list; analyzer when it fits. `q` matches message name, `sys:comp` or byte offset |
 | `#/frames/<index>?tab=&f=` | Selected frame in the wide analyzer; contextual Details otherwise |
 | `#/help` | Format help |
 | other `#/` paths | Not found, with Capture link |
 
 Legacy `#view=issues&msg=30&sel=f12` links still map into these routes. Route, title, H1, breadcrumb and current navigation
-agree. Back preserves filters. Wide row selection keeps list focus, ArrowUp/Down moves the selection, selecting a field
+agree. Back preserves filters and undoes a typed `q`. A click anywhere on a row selects it. Wide row selection keeps list focus, ArrowUp/Down moves the selection, selecting a field
 highlights its byte range, and clicking a byte selects its field. Left/Right in the bytes provide the keyboard equivalent.
 Selection, filter and tab state remain in the URL. No parser, analysis or export logic belongs in visual styling.
 
@@ -120,7 +122,8 @@ The existing linked frame list / field tree / bytes composition remains the cent
 instrument. Avoid marketing heroes or a generic metrics-card dashboard on these routes.
 
 Exact paths `/`, `/anomalies`, `/stream`, `/system` enter decoder, findings, selected
-packet comparison and live service checks. Legacy `#/` still opens the public landing,
+packet comparison and live service checks; `/system`, `/reports`, `/settings` and the profile hash routes exist only in
+server mode and land on the Workbench on a static host (AD-5). Legacy `#/` still opens the public landing,
 and existing hash/profile workflows retain their routes. Product navigation stays visible
 at mobile widths; tables retain their named scrolling regions. Route-specific filters,
 row selection and tab state remain in query parameters. The public scenario selector puts

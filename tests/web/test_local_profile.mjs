@@ -4,7 +4,8 @@ import fs from "node:fs/promises";
 import { chromium, startServer, waitParsed, axeViolations } from "./browser.mjs";
 
 let server; let base; let browser;
-before(async () => { ({ server, base } = await startServer()); browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}); });
+// Local profiles render only in server mode (AD-5), so this suite serves the page with the server marker.
+before(async () => { ({ server, base } = await startServer({ serverMode: true })); browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}); });
 after(async () => { await browser?.close(); server?.close(); });
 
 async function newPage(context, hash = "#/", viewport = { width: 1440, height: 900 }) {

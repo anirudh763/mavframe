@@ -159,6 +159,8 @@ function parseHash(hash) {
   if (!hash.startsWith("#/")) return { screen: "anchor", params: {} };
   let [path, query = ""] = hash.slice(2).split("?");
   if (["signup", "login", "profile", "saved"].includes(path)) {
+    // AD-5: browser profiles are a server-mode surface; on a static host their URLs land on the capture view.
+    if (!SERVER_MODE) { history.replaceState(null, "", "#/capture"); return parseHash("#/capture"); }
     const q = new URLSearchParams(query);
     const candidate = q.get("return");
     internalReturn = candidate && /^#\/(?:app|capture|frames|help)(?:[/?][A-Za-z0-9_./?=&%-]*)?$/.test(candidate) && !candidate.includes("..") ? candidate : "#/app";

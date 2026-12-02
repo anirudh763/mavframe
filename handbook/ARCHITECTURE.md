@@ -30,7 +30,7 @@ The public site serves code, the synthetic samples and one redacted public captu
 (`docs/sample/real-flight-redacted.tlog`). Captures the user opens, their findings and reports are produced and kept in
 the browser; the service worker's allowlist never includes a user's capture. Requests the public page can still make
 today, none carrying capture bytes: a user can configure optional Supabase sync of saved views and preferences from the
-URL-only profile screen (`createSyncProvider` in `docs/js/sync-provider.js`); the team-interest form posts only if
+profile screen, which exists only in server mode (`createSyncProvider` in `docs/js/sync-provider.js`); the team-interest form posts only if
 `docs/js/team-config.js` sets an endpoint, which it does not. The System and Settings checks (`refreshSystem` in
 `docs/js/app.js`, which fetches `/healthz`, `/readyz`, `/api/system` and `/metrics`) run only when the serving process
 marks the page as server mode (AD-5). The local serving process
@@ -79,10 +79,9 @@ provider; those belong to the local serving process. Server mode exists only whe
 `<meta name="server-persistence" content="enabled">`. Without it (static hosting), the server views are gated, not
 deleted: their code, tests and routes stay; no view fetches health or API endpoints and no copy mentions a server;
 direct URLs to `/reports`, `/settings` and `/system` (and `#/reports`, `#/settings`) redirect to the Workbench, and the
-hosting rewrites still answer those paths with the app shell so old links work. The browser-only local-profile
-screens (`#/login`, `#/signup`, `#/profile`, `#/saved`) stay reachable by URL and unlinked; they make no request and
-mention no server, and their optional sync provider sends nothing until the user configures it. With the marker, every
-server view works as before. A static host must not rewrite `/api/*` to the app shell.
+hosting rewrites still answer those paths with the app shell so old links work. The local-profile and sync screens
+(`#/login`, `#/signup`, `#/profile`, `#/saved`) land on `#/capture`. With the marker, every one of these views works as
+before; their tests serve the page with the marker. A static host must not rewrite `/api/*` to the app shell.
 
 **AD-6. Shipped `docs/` changes bump the service-worker cache.**
 Binds: every PR touching `docs/`. Prevents: installed clients keeping stale assets. Rule: increment `CACHE` in
@@ -201,7 +200,7 @@ are URL state, independent between tabs. No global server capture or selection s
 is introduced. Replacing a capture clears its derived byte anatomy before any resize
 callback can render the new bytes.
 
-The System page fetches `/healthz`, `/readyz`, `/api/system` and `/metrics` with five-second
+In server mode only (AD-5), the System page fetches `/healthz`, `/readyz`, `/api/system` and `/metrics` with five-second
 timeouts and without request caching. It displays the serving process's current data;
 CRC/parsing operations occur in the browser and are outside those HTTP counters.
 Network errors and dependency failures appear as unavailable checks, with a refresh
