@@ -108,6 +108,16 @@ test("Load sample shows the generator's exact counts and per-sender rates", asyn
   await page.close();
 });
 
+test("the scenario inspection link selects the first retained CRC failure", async () => {
+  const page = await openPage();
+  const target = await page.locator("#scenario-inspect").getAttribute("href");
+  await page.goto(base + target);
+  await page.waitForSelector("#crc-compare .v");
+  assert.match(await page.textContent("#detail-title"), new RegExp(`at offset ${truth.crc_error_offsets[0].toLocaleString("en-US")}$`));
+  assert.match(await page.textContent("#crc-compare"), /Mismatch: CRC failed/);
+  await page.close();
+});
+
 test("Next and Previous issue step through CRC failures and sequence gaps", async () => {
   const page = await openPage();
   await goFrames(page);

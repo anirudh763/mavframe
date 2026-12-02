@@ -643,7 +643,13 @@ function renderScenario(route, screen) {
   if (limited) $('scenario-findings').append(el('li', { text: 'Context review limited to the first 10,000 retained CRC-valid frames.' }));
   const q = new URLSearchParams();
   if (state.scenarioId) q.set('scenario', state.scenarioId);
-  if (result.crcErrors) { q.set('row', String(filterRows(result, 'crc')[0] ?? 0)); q.set('check', 'crc'); }
+  if (result.crcErrors) {
+    // Find the retained CRC candidate without filtering every valid frame on each render.
+    const candidate = result.issues.findIndex((issue) => issue.kind === 'crc' && issue.frame <= result.frameCount);
+    const row = candidate === -1 ? 0 : rowIndex(result).positionOf({ t: 'i', i: candidate });
+    q.set('row', String(row));
+    q.set('check', 'crc');
+  }
   $('scenario-inspect').href = route.product || route.canonical === 'workbench' ? `/stream${q.size ? '?' + q : ''}` : buildHash('details', { index: Number(q.get('row') || 0), check: result.crcErrors ? 'crc' : 'all', tab: 'bytes' });
 }
 

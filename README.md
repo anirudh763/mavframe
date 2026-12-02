@@ -7,9 +7,22 @@ frame and field, in a terminal or in your browser.
 
 **Live:** [mavframe.vercel.app](https://mavframe.vercel.app)
 
+## Run the native parser
+
+From the repository root, with CMake and a C compiler installed:
+
 ```sh
-cmake -S . -B build && cmake --build build && ./build/mavframe-dump docs/sample/sample-flight.tlog
+cmake -S . -B build -DMAVFRAME_WERROR=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/mavframe-dump docs/sample/sample-flight.tlog
 ```
+
+The synthetic capture starts with a MAVLink 2 heartbeat at offset `8` (`msgid=0`). The CLI prints a
+`key=value` line per accepted frame to standard output and the native parser counters to standard error.
+The browser also interprets `.tlog` timestamps and labels CRC failures in the context of each record.
+Start at [the C99 parser](src/mavframe.c#L129), then compare [the real-capture test](tests/test_real_capture.py#L62)
+and [the generated MAVLink 2 cases](tests/test_differential.py#L31).
 
 ![Mavframe Workbench at 1440 px after the synthetic demo, with its first finding, a CRC failure, selected](handbook/assets/workbench-1440.png)
 
@@ -24,8 +37,10 @@ damage, which changes what counts as a frame.
 
 Use one small parser everywhere. Mavframe's parser is C99, takes one byte at a time, and never allocates memory on
 the heap. It reports every frame it accepts and counts every candidate it rejects and why. The same C file is compiled
-to WebAssembly and used unchanged in the browser, so the command-line tool and the web page cannot disagree, and a
-capture opened in the page is never uploaded.
+to WebAssembly and used unchanged in the browser. Both tools use it to identify frame boundaries and check CRCs.
+The public site serves static code and samples. When you open a capture, the bytes and findings stay in browser
+memory. Exports are local downloads. The separately run [private server mode](handbook/ARCHITECTURE.md#implemented-private-server-mode)
+can save a workspace to local SQLite when the user explicitly saves.
 
 ```mermaid
 flowchart LR
@@ -45,16 +60,11 @@ In the browser, open the live site and choose **Run synthetic demo**. To serve t
 command, run `python3 -m http.server --directory docs --bind 127.0.0.1 3003` and open http://127.0.0.1:3003/.
 A plain static server cannot rewrite paths, so reloading `/workbench` there returns 404; go back to `/`.
 
-On the command line, the one command above builds the library, the `mavframe-dump` tool, the tests and the benchmark,
-then reads the bundled synthetic capture with `./build/mavframe-dump docs/sample/sample-flight.tlog`. It prints one
-`key=value` line per frame to standard output and the parser counters to standard error. It exits with 0 on success,
-1 when the input cannot be read and 2 for bad arguments.
-
-To run the tests:
+To run the differential tests after the native build:
 
 ```sh
-ctest --test-dir build --output-on-failure
-pip install -r requirements-dev.txt && python3 -m pytest tests -v
+python3 -m pip install -r requirements-dev.txt
+python3 -m pytest tests -v
 ```
 
 The Python tests download one public capture (5.9 MB, checked by SHA-256); set `MAVFRAME_OFFLINE=1` to skip it.
@@ -66,7 +76,8 @@ All numbers come from one CI run on a GitHub Linux runner:
 [handbook/bench/2026-11-29-linux-9b7f155.md](handbook/bench/2026-11-29-linux-9b7f155.md).
 
 - [163,851 frames](handbook/bench/2026-11-29-linux-9b7f155.md#differential-and-real-capture-numbers-testsreportpy)
-  found in a real public ArduPilot capture, the same frames in the same order as pymavlink's own reader.
+  found in a real public MAVLink 1 ArduPilot capture, the same frames in the same order as pymavlink's reader.
+  Separate generated cases exercise MAVLink 2.
 - [342.3 MB/s](handbook/bench/2026-11-29-linux-9b7f155.md#throughput-mavframe-bench) on a clean stream fed in chunks,
   and [76.0 MB/s](handbook/bench/2026-11-29-linux-9b7f155.md#throughput-mavframe-bench) fed one byte at a time.
   Runner hardware varies between runs, so treat these as rough.
@@ -104,7 +115,7 @@ More are in [handbook/DECISIONS.md](handbook/DECISIONS.md).
 
 ## How this was built
 
-Built by Anirudh Yadav Boosa with AI assistance (Claude) for design review, code and tests. The same parser, as the
+Built by Anirudh Yadav Boosa with AI assistance (Claude and Codex) for design review, code and tests. The same parser, as the
 same `mavframe.wasm` bytes, ships inside HashWing ([anirudh763/flightseal](https://github.com/anirudh763/flightseal)).
 Plans, measurements and reviews are in the [handbook](handbook/PHASES.md); undeployed ideas are in
 [proposals](proposals/).
