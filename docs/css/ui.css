@@ -24,6 +24,7 @@ code,kbd,pre,.mono{font-family:var(--mono);font-size:.875rem}
 a{color:var(--primary)} a:hover{color:var(--primary-hover)}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 h1:focus,h2:focus,[tabindex="-1"]:focus{outline:none}
+.skip-rows:not(:focus){position:absolute;left:-9999px}
 .skip{position:absolute;left:-9999px}.skip:focus{left:8px;top:8px;z-index:30;background:var(--surface);padding:8px 12px;border:1px solid var(--divider);border-radius:var(--radius)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--target);padding:8px 16px;border:1px solid var(--input);border-radius:var(--radius);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
 .btn:hover{background:var(--rail);color:var(--ink)}

@@ -253,7 +253,7 @@ function legacyTarget(hash) {
 }
 
 const SCREENS = { overview: "screen-overview", reports: "screen-reports", settings: "screen-settings", capture: "screen-capture", frames: "screen-frames", details: "screen-details", help: "screen-help", notfound: "screen-notfound", system: "screen-system" };
-const TITLES = { overview: "Overview", reports: "Reports", settings: "Settings", capture: "Capture", frames: "Frames", details: "Frame details", help: "Format help", notfound: "Not found", system: "Health and metrics" };
+const TITLES = { overview: "Overview", reports: "Reports", settings: "Settings", capture: "Workbench", frames: "Frames", details: "Frame details", help: "Format help", notfound: "Not found", system: "Health and metrics" };
 const PUBLIC_SCREENS = { landing: "screen-landing", signup: "screen-auth", login: "screen-auth", profile: "screen-profile", saved: "screen-saved" };
 let internalReturn = "#/app";
 let serialControls = null;
@@ -936,7 +936,7 @@ function framesEmpty(box) {
     box.replaceChildren(el("p", { text: "Parsing the capture…" }));
   } else {
     box.replaceChildren(el("p", { text: "No capture is loaded yet." }),
-      el("p", {}, el("a", { class: "btn", href: "#/capture", text: "Capture" })));
+      el("p", {}, el("a", { class: "btn", href: "#/capture", text: "Workbench" })));
   }
 }
 
@@ -2457,6 +2457,21 @@ function wire() {
   };
   $("prev-page").addEventListener("click", () => page(-1, "prev-page", "next-page"));
   $("next-page").addEventListener("click", () => page(1, "next-page", "prev-page"));
+  // Phones: Time, Offset, Sys:Comp and Seq on request, remembered on this device (council, third pass).
+  const columns = (all) => {
+    $("frame-region").classList.toggle("all-columns", all); $("more-columns").setAttribute("aria-pressed", String(all));
+  };
+  try { columns(localStorage.getItem("mavframe_columns_v1") === "all"); } catch { columns(false); }
+  $("more-columns").addEventListener("click", () => {
+    const all = $("more-columns").getAttribute("aria-pressed") !== "true";
+    columns(all);
+    try { localStorage.setItem("mavframe_columns_v1", all ? "all" : "fit"); } catch { /* still applies for this page */ }
+  });
+  // One stop from the Frames heading to the rows, past the timeline and filters (council, third pass).
+  $("skip-to-rows").addEventListener("click", () => {
+    const link = document.querySelector("#frame-table tbody tr.selected a") || document.querySelector("#frame-table tbody tr[data-pos] a");
+    if (link) { link.focus(); link.scrollIntoView({ block: "nearest" }); } else $("frame-region").focus();
+  });
   $("prev-issue").addEventListener("click", () => stepIssue(-1));
   $("next-issue").addEventListener("click", () => stepIssue(1));
   $("timeline").addEventListener("click", onTimelineClick);

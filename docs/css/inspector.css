@@ -421,11 +421,18 @@ body.hosted-path.analyzer-mode .workspace-header { min-height: 0; height: 0; pad
 /* The plain-language reading of a numeric filter sits on its own line under the filters. */
 .filter-note { flex-basis: 100%; margin: 0; }
 /* Phones: the frame list fits the screen. Time, Offset, Sys:Comp and Seq are hidden here; the selected row's detail
-   shows them, and the full table returns at 600 px and wider. Names break after an underscore; notes wrap at spaces. */
+   shows them, "More columns" brings them back as a table that scrolls inside its region (remembered), and the full
+   table returns at 600 px and wider. Names break after an underscore; notes wrap at spaces. */
+#more-columns { display: none; }
 @media (max-width: 599.98px) {
-  #frame-table th:nth-child(n+3):nth-child(-n+6), #frame-table td:nth-child(n+3):nth-child(-n+6) { display: none; }
-  #frame-table { width: 100%; table-layout: fixed; }
-  #frame-table th, #frame-table td { padding-left: 4px; padding-right: 4px; white-space: normal; overflow-wrap: break-word; }
-  #frame-table th:nth-child(1) { width: 27%; }
-  #frame-table th:nth-child(2) { width: 41%; }
+  #more-columns { display: inline-flex; }
+  #frame-region.all-columns #frame-table td { white-space: nowrap; }
+  #frame-region.all-columns #frame-table td a { min-width: max-content; }
+  #frame-region:not(.all-columns) #frame-table th:nth-child(n+3):nth-child(-n+6),
+  #frame-region:not(.all-columns) #frame-table td:nth-child(n+3):nth-child(-n+6) { display: none; }
+  #frame-region:not(.all-columns) #frame-table { width: 100%; table-layout: fixed; }
+  #frame-region:not(.all-columns) #frame-table th, #frame-region:not(.all-columns) #frame-table td { padding-left: 4px; padding-right: 4px; white-space: normal; overflow-wrap: break-word; }
+  #frame-region:not(.all-columns) #frame-table th:nth-child(1) { width: 27%; }
+  #frame-region:not(.all-columns) #frame-table th:nth-child(2) { width: 41%; }
+}
 }

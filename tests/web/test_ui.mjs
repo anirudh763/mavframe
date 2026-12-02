@@ -275,7 +275,7 @@ test("error and empty states: empty file, not a MAVLink file, oversized file, ne
   const noSample = await openPage({ noWait: true, hash: "#/frames", route: (p) => p.route("**/sample/sample-flight.tlog", (r) => r.abort()) });
   await noSample.waitForFunction(() => /Could not load the sample/.test(document.getElementById("status").textContent));
   await noSample.waitForFunction(() => /No capture is loaded yet/.test(document.getElementById("frames-empty").textContent));
-  assert.equal(await noSample.locator("#frames-empty").getByRole("link", { name: "Capture" }).isVisible(), true);
+  assert.equal(await noSample.locator("#frames-empty").getByRole("link", { name: "Workbench" }).isVisible(), true);
   await noSample.goto(base + "#/capture");
   assert.ok(await noSample.$eval("#status", (e) => e.classList.contains("error")));
   assert.equal(await noSample.isEnabled("#file"), true, "a local file can still be opened");

@@ -48,7 +48,7 @@
  <header class="landing-header">
   <a class="brand" href="#/" aria-label="Mavframe home">Mavframe</a>
   <nav aria-label="Product navigation" class="landing-nav" id="landing-nav">
-   <details class="mega"><summary>Features</summary><div class="mega-panel"><a href="#/app/capture"><strong>Capture</strong><span>Read a local file or load the synthetic sample.</span></a><a href="#/app/frames"><strong>Frame inspection</strong><span>Filter CRC results and compare fields with bytes.</span></a><a href="#/app/help"><strong>Exports and limits</strong><span>Review reproducible reports and format scope.</span></a></div></details>
+   <details class="mega"><summary>Features</summary><div class="mega-panel"><a href="#/app/capture"><strong>Workbench</strong><span>Read a local file or load the synthetic sample.</span></a><a href="#/app/frames"><strong>Frame inspection</strong><span>Filter CRC results and compare fields with bytes.</span></a><a href="#/app/help"><strong>Exports and limits</strong><span>Review reproducible reports and format scope.</span></a></div></details>
    <details class="mega"><summary>Use cases</summary><div class="mega-panel"><a href="#/app/frames?check=crc"><strong>Find a bad checksum</strong><span>Open CRC failures in the frame list.</span></a><a href="#/app/frames?check=issues"><strong>Review a sequence gap</strong><span>Inspect parser findings and assumptions.</span></a></div></details>
    <details class="mega"><summary>How it works</summary><div class="mega-panel"><a href="#how-it-works"><strong>Local parsing</strong><span>Capture bytes are analyzed in this browser.</span></a><a href="#how-it-works"><strong>Reproducible evidence</strong><span>Export offsets, checksum values and parser context.</span></a></div></details>
    <details class="mega"><summary>Format and docs</summary><div class="mega-panel"><a href="#/app/help"><strong>Formats and limits</strong><span>Supported MAVLink versions and dialect scope.</span></a><a href="https://github.com/anirudh763/mavframe" target="_blank" rel="noopener"><strong>Source code</strong><span>MIT-licensed parser and browser inspector.</span></a></div></details>
@@ -133,7 +133,7 @@
       <button type="button" class="btn" id="menu-btn" aria-expanded="false" aria-controls="sheet">Menu</button>
       <span class="mobile-brand">Mavframe</span>
       <a class="back" id="back-link" href="#/frames" hidden>← Back</a>
-      <nav aria-label="Breadcrumb" class="crumbs"><ol id="crumbs"><li>Mavframe</li><li aria-current="page">Capture</li></ol></nav>
+      <nav aria-label="Breadcrumb" class="crumbs"><ol id="crumbs"><li>Mavframe</li><li aria-current="page">Workbench</li></ol></nav>
       <nav class="workspace-actions" aria-label="Account and workspace" hidden><a href="#/login" data-auth-route="login">Log in</a><a href="#/signup" data-auth-route="signup">Create account</a><a id="save-profile-link" href="#/signup" data-save-profile>Save to profile</a><details id="workspace-account" class="public-account" hidden><summary id="workspace-account-label">Profile</summary><div><a href="#/profile">Profile</a><a href="#/saved">Saved workspaces</a><button type="button" data-logout>Log out</button></div></details></nav>
     </div>
 
@@ -200,7 +200,7 @@
       </details>
       <!-- Capture -->
       <section id="screen-capture" class="screen" aria-labelledby="h-capture">
-        <h1 id="h-capture" tabindex="-1">Capture</h1>
+        <h1 id="h-capture" tabindex="-1">Workbench</h1>
         <div class="toolbar capture-toolbar" role="group" aria-label="Capture commands">
           <input type="file" id="file" class="file-input" accept=".tlog,.bin,.raw,.mavlink,application/octet-stream">
           <label for="file" class="btn primary">Open capture file</label>
@@ -296,6 +296,7 @@
         <h1 id="h-frames" tabindex="-1">Frames</h1>
         <div id="frames-empty" class="empty" hidden></div>
         <div id="frames-body" hidden>
+          <button type="button" class="btn skip-rows" id="skip-to-rows">Skip to rows</button>
           <p class="counts" id="frames-counts"></p>
 
           <details class="box timeline-box">
@@ -346,6 +347,7 @@
               <button type="button" class="btn" id="prev-issue">Previous issue</button>
               <button type="button" class="btn" id="next-issue">Next issue</button>
             </div>
+            <button type="button" class="btn" id="more-columns" aria-pressed="false" aria-controls="frame-region">More columns</button>
           </div>
 
           <div class="analyzer">
@@ -480,7 +482,7 @@
       <!-- Not found -->
       <section id="screen-notfound" class="screen" aria-labelledby="h-notfound" hidden>
         <h1 id="h-notfound" tabindex="-1">Not found</h1>
-        <p><a class="btn" href="#/capture">Capture</a></p>
+        <p><a class="btn" href="#/capture">Workbench</a></p>
       </section>
     </main>
   </div>
