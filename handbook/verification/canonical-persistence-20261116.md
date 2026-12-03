@@ -58,7 +58,8 @@ and verifies the custom decoded message. Separate tests cover 65 include files,
 quote-heavy source that would exceed a 5 MiB JSON bundle, logout during a held
 hash, and logout during a pending 5.86 MB public sample download.
 
-Generated README screenshots were copied as `readme-*.png` in this directory;
+Generated README screenshots were copied as `readme-*.png` under
+`artifacts/verification/canonical-persistence-20261116/`;
 the three pre-existing dirty `docs/screenshots` images were restored byte-for-byte.
 Canonical desktop and mobile screenshots were visually inspected. Final container
 health is healthy; served app, SDK, XML helper, stylesheet and SW match source.
