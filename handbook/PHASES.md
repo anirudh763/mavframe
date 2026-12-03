@@ -59,8 +59,8 @@ Web tests that no gate runs, run one at a time:
    a "Team and cloud interest" section and an optional cloud-sync panel are reachable. → Agent 3.
 6. **Stale test and a scenario-link regression.** `test_pages_scenarios.mjs` (above). → Agent 3, which owns navigation; fixed there.
 7. **Published non-app documents.** `docs/CLOUD_SYNC.md`, `docs/ENVIRONMENT.md`, `docs/SUPABASE_SYNC_SETUP.sql`,
-   `docs/UPGRADE_CONTRACT.md` and `docs/verification/*.md` ship with the site. Root `FINOPS_AND_PRICING.md`,
-   `SERVER_WORKSPACES.md` and `INTERVIEW_BRIEF.md` describe proposals or older code. → Agent 4.
+   `docs/UPGRADE_CONTRACT.md` and `docs/verification/*.md` ship with the site. Root `FINOPS_AND_PRICING.md`
+   and `SERVER_WORKSPACES.md` describe proposals or older code. → Agent 4.
 8. **No Vercel project; no repository homepage.** → Agent 4.
 9. **Root `ARCHITECTURE.md` mixed hosted and local-server modes.** Fixed in Phase 0: moved to
    [handbook/ARCHITECTURE.md](ARCHITECTURE.md) with the data flow and trust boundary.
@@ -189,7 +189,7 @@ Work:
   Agent 1 file), Design decisions, Limits, Next steps, AI-assistance disclosure naming HashWing (anirudh763/flightseal)
   as a product that ships this parser.
 - Move reference material to `handbook/` and undeployed proposals (pricing, server workspaces, cloud sync) to
-  `proposals/`. Rewrite `INTERVIEW_BRIEF.md` against current code with `file:line` references and move it to `handbook/`.
+  `proposals/`.
 
 Acceptance checks:
 - Zero broken relative links, including in `AGENTS.md` and CI.
