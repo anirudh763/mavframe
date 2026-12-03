@@ -21,7 +21,7 @@ docker start mavframe-local
 The selected port must be free; do not stop another application to claim it. For HTTPS, set the exact HTTPS origin and `APP_LOCAL_HTTP=0`; use a separate hostname for each app. `/healthz` checks process liveness, `/readyz` checks required storage/session readiness, and `/metrics` reports HTTP activity, not domain accuracy.
 
 
-The same bounded persistence protocol is used by the four browser products. This repository’s checks are recorded under artifacts/verification/canonical-persistence-20261116. The separate LeaseQ engine is unchanged.
+The same bounded persistence protocol is used by the four browser products. This repository’s checks are recorded in the [canonical persistence verification report](../handbook/verification/canonical-persistence-20261116.md). The separate LeaseQ engine is unchanged.
 
 Each app runs its existing static HTTP runtime plus SQLite WAL, Beaker server-side sessions and Argon2id optional accounts. It has a separate named volume, cookie name, session signing secret, SQLite database and artifact/snapshot tree. A single process serializes mutations with a lock and BEGIN IMMEDIATE; no multi-host or unlimited-concurrency guarantee is made. Existing browser domain engines compute the results, explicitly saved as `browser-computed`. The server validates and authorizes persistence; it does not certify that a submitted result ran an engine.
 
