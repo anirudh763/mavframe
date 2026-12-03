@@ -117,7 +117,7 @@ More are in [handbook/DECISIONS.md](handbook/DECISIONS.md).
 
 ## How this was built
 
-Built by Anirudh Yadav Boosa with AI assistance (Claude and Codex) for design review, code and tests. The same parser, as the
+The same parser, as the
 same `mavframe.wasm` bytes, ships inside HashWing ([anirudh763/flightseal](https://github.com/anirudh763/flightseal)).
 Plans, measurements and reviews are in the [handbook](handbook/PHASES.md); undeployed ideas are in
 [proposals](proposals/).
